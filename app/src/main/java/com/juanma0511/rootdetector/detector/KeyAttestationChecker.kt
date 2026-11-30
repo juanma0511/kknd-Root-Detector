@@ -1,5 +1,7 @@
 package com.juanma0511.rootdetector.detector
 
+import com.juanma0511.rootdetector.attestation.AttestationRecord
+import java.security.SecureRandom
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
@@ -43,7 +45,9 @@ class KeyAttestationChecker(private val context: Context) {
         val certs: List<X509Certificate>,
         val securityLevel: SecurityLevel,
         val extensionOid: String?,
-        val strategyLabel: String
+        val strategyLabel: String,
+        val record: AttestationRecord?,
+        val challenge: ByteArray
     )
 
     private data class AttestationAttempt(
@@ -92,20 +96,20 @@ class KeyAttestationChecker(private val context: Context) {
         """),
     )
 
-    fun runAllChecks(): List<HwCheckItem> {
-        val items = mutableListOf<HwCheckItem>()
-        items += checkKeyAttestationChain(strongBox = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            items += checkKeyAttestationChain(strongBox = true)
-        }
-        items += checkRootCertTrust()
-        return items
+    fun checkKeystoreBacking(): HwCheckItem {
+        val generated = teeAttempt.generated
+        val level = generated?.securityLevel ?: SecurityLevel.UNKNOWN
+        return det("keystore_backing", "Keystore Security Level", HwGroup.KEYSTORE,
+            when (level) {
+                SecurityLevel.TEE, SecurityLevel.STRONGBOX -> CheckStatus.PASS
+                SecurityLevel.SOFTWARE -> CheckStatus.WARN
+                SecurityLevel.UNKNOWN -> CheckStatus.UNKNOWN
+            }, "Reports the local Android Keystore security level", securityLevelLabel(level))
     }
 
     fun checkKeyAttestationChain(strongBox: Boolean): HwCheckItem {
         val label = if (strongBox) "StrongBox" else "TEE"
         val id = if (strongBox) "attest_chain_sb" else "attest_chain_tee"
-        val compromisedBoot = isBootStateCompromised()
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, CheckStatus.WARN,
@@ -122,28 +126,32 @@ class KeyAttestationChecker(private val context: Context) {
         val generated = attempt.generated
         if (generated == null) {
             val detail = buildFailureDetail(attempt.errors)
-            val status = if (strongBox && !hasStrongBoxFeature()) CheckStatus.UNKNOWN else fallbackStatus(compromisedBoot)
+            val status = if (strongBox && !hasStrongBoxFeature()) CheckStatus.UNKNOWN else CheckStatus.UNKNOWN
             return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, status,
                 "Could not complete the key attestation check", detail)
         }
 
         val chainError = verifyChain(generated.certs)
         if (chainError != null) {
-            return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, fallbackStatus(compromisedBoot),
+            return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, CheckStatus.FAIL,
                 "Attested keystore chain must validate from leaf to root", formatGeneratedDetail(generated, chainError))
         }
 
         if (generated.extensionOid == null) {
-            return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, fallbackStatus(compromisedBoot),
+            return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
                 "No attestation extension was returned by the keystore", formatGeneratedDetail(generated, "Certificate chain present, but no attestation extension was exposed"))
         }
 
+        val record = generated.record
+            ?: return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
+                "Attestation format is unsupported or malformed", formatGeneratedDetail(generated, null))
+        val expectedLevel = if (strongBox) 2 else 1
         val status = when {
-            strongBox && generated.securityLevel == SecurityLevel.STRONGBOX -> CheckStatus.PASS
-            strongBox -> CheckStatus.FAIL
-            generated.securityLevel == SecurityLevel.TEE || generated.securityLevel == SecurityLevel.STRONGBOX -> CheckStatus.PASS
-            generated.securityLevel == SecurityLevel.SOFTWARE && compromisedBoot -> CheckStatus.FAIL
-            else -> CheckStatus.WARN
+            !record.challenge.contentEquals(generated.challenge) -> CheckStatus.FAIL
+            record.securityLevel !in 0..2 || record.keymasterLevel !in 0..2 -> CheckStatus.UNKNOWN
+            record.securityLevel != expectedLevel || record.keymasterLevel != expectedLevel -> CheckStatus.WARN
+            identifyRoot(generated.certs.last()) !in setOf(RootStatus.GOOGLE, RootStatus.KNOX, RootStatus.OEM) -> CheckStatus.UNKNOWN
+            else -> CheckStatus.PASS
         }
 
         val detail = buildString {
@@ -164,29 +172,33 @@ class KeyAttestationChecker(private val context: Context) {
                 "Requires Android 7.0+", null)
         }
 
-        val compromisedBoot = isBootStateCompromised()
         val generated = teeAttempt.generated
         if (generated == null) {
-            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, fallbackStatus(compromisedBoot),
+            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
                 "Could not verify attestation root trust", buildFailureDetail(teeAttempt.errors))
         }
 
         val chainError = verifyChain(generated.certs)
         if (chainError != null) {
-            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, fallbackStatus(compromisedBoot),
+            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
                 "The attestation certificate chain must verify correctly", formatGeneratedDetail(generated, chainError))
         }
 
         if (generated.extensionOid == null) {
-            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, fallbackStatus(compromisedBoot),
+            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
                 "No attestation extension was returned by the keystore", formatGeneratedDetail(generated, "Certificate chain present, but no attestation extension was exposed"))
         }
 
+        if (generated.record?.challenge?.contentEquals(generated.challenge) != true) {
+            return det("attest_root_trust", "Attestation Root Trust", HwGroup.KEYSTORE, CheckStatus.UNKNOWN,
+                "A fresh supported attestation is required", formatGeneratedDetail(generated, null))
+        }
         val root = generated.certs.last()
         val rootStatus = identifyRoot(root)
         val status = when (rootStatus) {
             RootStatus.GOOGLE, RootStatus.KNOX, RootStatus.OEM -> CheckStatus.PASS
-            RootStatus.AOSP, RootStatus.UNKNOWN -> CheckStatus.WARN
+            RootStatus.AOSP -> CheckStatus.WARN
+            RootStatus.UNKNOWN -> CheckStatus.UNKNOWN
         }
         val value = when (rootStatus) {
             RootStatus.GOOGLE -> "Google"
@@ -246,6 +258,7 @@ class KeyAttestationChecker(private val context: Context) {
     }
 
     private fun generateAttestation(strongBox: Boolean, strategy: KeyStrategy): GeneratedAttestation {
+        val challenge = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val alias = "rootdetector_attest_${if (strongBox) "sb" else "tee"}_${strategy.algorithm.lowercase()}_${System.nanoTime()}"
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         runCatching { keyStore.deleteEntry(alias) }
@@ -257,7 +270,7 @@ class KeyAttestationChecker(private val context: Context) {
                 KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
             )
                 .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
-                .setAttestationChallenge("RootDetectorChallenge".toByteArray())
+                .setAttestationChallenge(challenge)
                 .setCertificateSubject(X500Principal("CN=RootDetector"))
 
             if (strategy.algorithm == KeyProperties.KEY_ALGORITHM_EC) {
@@ -267,15 +280,12 @@ class KeyAttestationChecker(private val context: Context) {
                 specBuilder.setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                specBuilder.setDevicePropertiesAttestationIncluded(true)
-            }
             if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 specBuilder.setIsStrongBoxBacked(true)
             }
 
             generator.initialize(specBuilder.build())
-            generator.generateKeyPair()
+            val keyPair = generator.generateKeyPair()
 
             val entry = keyStore.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
             val privateKey = entry?.privateKey ?: throw IllegalStateException("Generated key entry was not available")
@@ -283,12 +293,19 @@ class KeyAttestationChecker(private val context: Context) {
             val keyInfo = factory.getKeySpec(privateKey, KeyInfo::class.java) as? KeyInfo
             val certs = keyStore.getCertificateChain(alias)?.map { it as X509Certificate }.orEmpty()
             if (certs.isEmpty()) throw IllegalStateException("No certificates returned")
+            require(certs.first().publicKey.encoded.contentEquals(keyPair.public.encoded)) {
+                "Certificate does not belong to the generated key"
+            }
 
             return GeneratedAttestation(
                 certs = certs,
                 securityLevel = resolveSecurityLevel(keyInfo),
                 extensionOid = certs.firstOrNull()?.let(::attestationExtensionOid),
-                strategyLabel = strategy.label
+                strategyLabel = strategy.label,
+                record = certs.first().getExtensionValue(AttestationRecord.OID)?.let {
+                    runCatching { AttestationRecord.parse(it) }.getOrNull()
+                },
+                challenge = challenge
             )
         } finally {
             runCatching { keyStore.deleteEntry(alias) }
@@ -314,27 +331,6 @@ class KeyAttestationChecker(private val context: Context) {
             context.packageManager.hasSystemFeature("android.hardware.strongbox_keystore")
     }
 
-    private fun fallbackStatus(compromisedBoot: Boolean): CheckStatus {
-        return if (compromisedBoot) CheckStatus.FAIL else CheckStatus.WARN
-    }
-
-    private fun isBootStateCompromised(): Boolean {
-        val flashLocked = getProp("ro.boot.flash.locked").lowercase()
-        val vbmetaState = getProp("ro.boot.vbmeta.device_state").lowercase()
-        val verifiedBoot = getProp("ro.boot.verifiedbootstate").lowercase()
-        val verityMode = getProp("ro.boot.veritymode").lowercase()
-        val vbmetaDigest = getProp("ro.boot.vbmeta.digest").lowercase()
-        val bootKey = getProp("ro.boot.bootkey").lowercase()
-        val unlocked = flashLocked == "0" || vbmetaState == "unlocked"
-        val badVerifiedBoot = verifiedBoot == "orange" || verifiedBoot == "red"
-        val badVerity = verityMode == "disabled" || verityMode == "logging"
-        val zeroDigest = vbmetaDigest.isNotEmpty() && vbmetaDigest != "unknown" && vbmetaDigest.all { it == '0' || it == ':' || it == '-' }
-        val zeroBootKey = bootKey.isNotEmpty() && bootKey != "unknown" && bootKey.all { it == '0' || it == ':' || it == '-' }
-        return unlocked || badVerifiedBoot || badVerity || zeroDigest || zeroBootKey
-    }
-
-    private fun getProp(key: String): String = DetectorTrust.getProp(key)
-
     private fun attestationExtensionOid(cert: X509Certificate): String? {
         return when {
             cert.getExtensionValue("1.3.6.1.4.1.11129.2.1.25") != null -> "1.3.6.1.4.1.11129.2.1.25"
@@ -345,15 +341,18 @@ class KeyAttestationChecker(private val context: Context) {
     }
 
     private fun verifyChain(certs: List<X509Certificate>): String? {
-        if (certs.isEmpty()) return "No certificates returned"
+        if (certs.size < 2) return "Attestation requires an issuer certificate"
         return try {
             for (i in 0 until certs.size - 1) {
                 val cert = certs[i]
                 val issuer = certs[i + 1]
+                require(cert.issuerX500Principal == issuer.subjectX500Principal) { "Certificate issuer mismatch" }
+                require(issuer.basicConstraints >= 0) { "Issuer is not a CA" }
                 cert.verify(issuer.publicKey)
                 cert.checkValidity()
             }
             certs.last().checkValidity()
+            certs.last().verify(certs.last().publicKey)
             null
         } catch (e: Exception) {
             e.message?.take(180) ?: e.javaClass.simpleName
@@ -367,17 +366,7 @@ class KeyAttestationChecker(private val context: Context) {
         if (knoxKeys.any { encoded.contentEquals(it) }) return RootStatus.KNOX
         if (loadOemKeys().any { encoded.contentEquals(it.encoded) }) return RootStatus.OEM
 
-        val subject = root.subjectX500Principal.name.lowercase()
-        val issuer = root.issuerX500Principal.name.lowercase()
-        return when {
-            subject.contains("google hardware attestation") ||
-                subject.contains("android keystore root") ||
-                subject.contains("google cloud attestation") ||
-                issuer.contains("google") -> RootStatus.GOOGLE
-            subject.contains("samsung") || subject.contains("knox") || issuer.contains("samsung") -> RootStatus.KNOX
-            subject.contains("android") && issuer.contains("android") -> RootStatus.AOSP
-            else -> RootStatus.UNKNOWN
-        }
+        return RootStatus.UNKNOWN
     }
 
     private fun loadOemKeys(): Set<PublicKey> {
@@ -419,6 +408,12 @@ class KeyAttestationChecker(private val context: Context) {
             append("Chain depth: ${generated.certs.size}\n")
             append("Security level: ${securityLevelLabel(generated.securityLevel)}\n")
             append("Extension: ${generated.extensionOid ?: "none"}\n")
+            generated.record?.let {
+                append("Signed security levels: ${it.securityLevel} / ${it.keymasterLevel}\n")
+                append("Fresh challenge matched: ${it.challenge.contentEquals(generated.challenge)}\n")
+                append("Attested boot state: ${it.boot?.state ?: "unavailable"}\n")
+                append("Attested device locked: ${it.boot?.locked ?: "unavailable"}\n")
+            }
             append("Root: ${generated.certs.last().subjectX500Principal.name.take(96)}")
             if (!tail.isNullOrBlank()) {
                 append("\n")

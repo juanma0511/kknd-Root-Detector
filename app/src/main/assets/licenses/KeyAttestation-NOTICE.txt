@@ -1,0 +1,9 @@
+VisionR1/KeyAttestation
+https://github.com/VisionR1/KeyAttestation
+Revision b7bf95444482ef1750a4595b05a02c4d319c68aa
+
+AttestationRecord.kt adapts field decoding from Asn1Attestation.java and
+RootOfTrust.java to Kotlin and kknd's result model.
+Copyright (C) 2016, 2020 The Android Open Source Project.
+Credits to VisionR1, vvb2060 and the KeyAttestation contributors.
+Licensed under Apache License 2.0, included in Apache-2.0.txt.
