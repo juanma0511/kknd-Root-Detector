@@ -1,4 +1,6 @@
 <resources>
+    <string name="scan_incomplete">Scan incomplete</string>
+    <string name="scan_incomplete_detail">Some checks could not complete. Device status is inconclusive.</string>
     <string name="app_name">kknd Detector</string>
     <string name="appearance">Appearance</string>
     <string name="about">About</string>
@@ -202,4 +204,9 @@
     <string name="developer_role">Developer</string>
 
 <string name="built_with">Built with ❤️ for everyone! · Jetpack Compose</string>
+    <string name="category_integrity">Integrity</string>
+    <string name="category_scanner">Scanner</string>
+    <string name="aar_contribution_bio">Added reusable AAR library API and structured scan results</string>
+    <string name="check_skipped">SKIPPED</string>
+    <string name="check_unsupported">UNSUPPORTED</string>
 </resources>

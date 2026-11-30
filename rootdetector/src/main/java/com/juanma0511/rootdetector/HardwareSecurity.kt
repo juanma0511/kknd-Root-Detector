@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
  */
 object HardwareSecurity {
 
-    private val executor: ExecutorService = Executors.newCachedThreadPool()
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JvmStatic
@@ -36,7 +36,7 @@ object HardwareSecurity {
         val appContext = context.applicationContext
 
         executor.execute {
-            val startedAt = System.currentTimeMillis()
+            val startedAt = android.os.SystemClock.elapsedRealtime()
 
             val items = try {
                 HwSecurityDetector(appContext).runAllChecks { progress ->
@@ -58,7 +58,7 @@ object HardwareSecurity {
 
             val result = HwScanResult(
                 items = items,
-                scanDurationMs = System.currentTimeMillis() - startedAt
+                scanDurationMs = android.os.SystemClock.elapsedRealtime() - startedAt
             )
 
             mainHandler.post {

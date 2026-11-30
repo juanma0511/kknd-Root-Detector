@@ -27,7 +27,7 @@ internal object ResultAggregator {
         val status = when {
             summary.highRiskDetections > 0 -> ScanStatus.ROOTED
             summary.detectedChecks > 0 -> ScanStatus.SUSPICIOUS
-            summary.failedChecks > 0 || summary.skippedChecks > 0 -> ScanStatus.INCOMPLETE
+            checks.isEmpty() || summary.failedChecks > 0 || summary.skippedChecks > 0 || summary.unsupportedChecks > 0 -> ScanStatus.INCOMPLETE
             else -> ScanStatus.CLEAN
         }
 

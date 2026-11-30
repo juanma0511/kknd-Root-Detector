@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
  */
 object RootDetector {
 
-    private val executor: ExecutorService = Executors.newCachedThreadPool()
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** Starts the independent hardware-security scan through the same public facade. */
@@ -52,9 +52,10 @@ object RootDetector {
         val appContext = context.applicationContext
 
         executor.execute {
-            val startedAt = System.currentTimeMillis()
+            val startedAt = android.os.SystemClock.elapsedRealtime()
 
             val checks = try {
+                com.juanma0511.rootdetector.zygote.DirtySepolicyClient.reset()
                 com.juanma0511.rootdetector.detector.RootDetector(appContext).runAllChecks { progress ->
                     mainHandler.post { progressListener.onProgress(progress.coerceIn(0, 100)) }
                 }
@@ -75,7 +76,7 @@ object RootDetector {
 
             val result = ResultAggregator.build(
                 checks = checks,
-                scanDurationMs = System.currentTimeMillis() - startedAt
+                scanDurationMs = android.os.SystemClock.elapsedRealtime() - startedAt
             )
 
             mainHandler.post {

@@ -166,3 +166,7 @@ tasks.named("preBuild").configure {
         dependsOn(generateRelocatedRootDetectorSources)
     }
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}

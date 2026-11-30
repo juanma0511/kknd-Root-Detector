@@ -3,7 +3,7 @@ package com.juanma0511.rootdetector.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.juanma0511.rootdetector.R
-import com.juanma0511.rootdetector.model.DetectionItem
+import com.juanma0511.rootdetector.model.CheckResult
 import com.juanma0511.rootdetector.model.HwCheckItem
 
 private val detectorTitleResources = mapOf(
@@ -136,11 +136,11 @@ private val detectorDescriptionResources = mapOf(
 )
 
 @Composable
-fun localizedDetectorTitle(item: DetectionItem): String =
+fun localizedDetectorTitle(item: CheckResult): String =
     detectorTitleResources[item.id]?.let { stringResource(it) } ?: item.name
 
 @Composable
-fun localizedDetectorDescription(item: DetectionItem): String =
+fun localizedDetectorDescription(item: CheckResult): String =
     detectorDescriptionResources[item.id]?.let { stringResource(it) } ?: item.description
 
 @Composable

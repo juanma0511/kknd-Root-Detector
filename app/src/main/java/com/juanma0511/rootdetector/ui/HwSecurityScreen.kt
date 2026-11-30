@@ -298,10 +298,10 @@ fun HwCheckCard(item: HwCheckItem) {
                 Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = if (isDark) 0.24f else 0.15f)) {
                     Text(
                         when (item.status) {
-                            CheckStatus.PASS    -> stringResource(R.string.pass)
-                            CheckStatus.WARN    -> stringResource(R.string.status_warn)
-                            CheckStatus.FAIL    -> stringResource(R.string.status_fail)
-                            CheckStatus.UNKNOWN -> stringResource(R.string.status_info)
+                            HwCheckStatus.PASS    -> stringResource(R.string.pass)
+                            HwCheckStatus.WARN    -> stringResource(R.string.status_warn)
+                            HwCheckStatus.FAIL    -> stringResource(R.string.status_fail)
+                            HwCheckStatus.UNKNOWN -> stringResource(R.string.status_info)
                         },
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,

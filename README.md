@@ -109,6 +109,12 @@ The App Zygote and isolated service entries are also generated under the custom 
 If `-ProotDetectorPackage` is not provided, the normal build remains unchanged and uses the
 original package.
 
+Legacy native probes without explicit completion reporting return `SKIPPED`
+when they produce no finding. Such scans are `INCOMPLETE`, including when any
+check is `UNSUPPORTED`; they cannot establish a clean device. Findings remain
+visible alongside incomplete coverage. Native probes can return `NOT_DETECTED`
+only after explicitly confirming successful execution.
+
 ### Library API
 
 The public entry point is `RootDetector.scan(...)`. No Activity, Fragment, Compose UI,
@@ -173,7 +179,7 @@ APIs are provided by this AAR; the hardware checks are not folded into the root 
   supported ABIs. On an unsupported ABI, the native layer reports an explicit error rather than
   silently treating the device as clean.
 - JVM/Android and native scan tasks return structured statuses. Each executed native detector
-  contributes one `CheckResult` (`DETECTED`, `NOT_DETECTED`, or `ERROR`); when a native task
+  contributes one `CheckResult` (`DETECTED`, `NOT_DETECTED`, `ERROR`, `SKIPPED`, or `UNSUPPORTED`); when a native task
   detects one or more lower-level signals, their stable IDs and descriptions are preserved in
   that check's `evidence` map. A native library/JNI failure is reported as `native_engine=ERROR`.
 
@@ -421,7 +427,7 @@ APIs are provided by this AAR; the hardware checks are not folded into the root 
   supported ABIs. On an unsupported ABI, the native layer reports an explicit error rather than
   silently treating the device as clean.
 - JVM/Android and native scan tasks return structured statuses. Each executed native detector
-  contributes one `CheckResult` (`DETECTED`, `NOT_DETECTED`, or `ERROR`); when a native task
+  contributes one `CheckResult` (`DETECTED`, `NOT_DETECTED`, `ERROR`, `SKIPPED`, or `UNSUPPORTED`); when a native task
   detects one or more lower-level signals, their stable IDs and descriptions are preserved in
   that check's `evidence` map. A native library/JNI failure is reported as `native_engine=ERROR`.
 

@@ -52,8 +52,8 @@ private val CONTRIBUTORS = listOf(
     Contributor(
         login = "yasinowo",
         displayName = "yasinowo",
-        role = "Contributor",
-        bio = "Added reusable AAR library API and structured scan results",
+        roleRes = R.string.contributor,
+        bioRes = R.string.aar_contribution_bio,
         avatarUrl = "https://github.com/yasinowo.png",
         profileUrl = "https://github.com/yasinowo"
     ),

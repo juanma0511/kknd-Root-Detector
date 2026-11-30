@@ -169,6 +169,7 @@ fun StatusHeroCard(
                     scanState == ScanState.SCANNING -> stringResource(R.string.scanning)
                     scanResult?.isRooted == true -> stringResource(R.string.root_detected)
                     scanResult?.isSuspicious == true -> stringResource(R.string.suspicious)
+                    scanResult?.status == ScanStatus.INCOMPLETE -> stringResource(R.string.scan_incomplete)
                     scanResult != null -> stringResource(R.string.device_clean)
                     else -> stringResource(R.string.ready_to_scan)
                 },
@@ -185,7 +186,8 @@ fun StatusHeroCard(
                         stringResource(R.string.indicators_found, scanResult.detectedCount, scanResult.highRiskCount)
                     scanResult?.isSuspicious == true ->
                         stringResource(R.string.low_risk_indicators_found, scanResult.detectedCount)
-                    scanResult != null -> stringResource(R.string.all_checks_passed, scanResult.items.size)
+                    scanResult?.status == ScanStatus.INCOMPLETE -> stringResource(R.string.scan_incomplete_detail)
+                    scanResult != null -> stringResource(R.string.all_checks_passed, scanResult.checks.size)
                     else -> ""
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -336,7 +338,12 @@ fun CheckResultCard(item: CheckResult) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val clipboardManager = LocalClipboardManager.current
     val foundLabel = stringResource(R.string.found)
-    val passLabel = stringResource(R.string.pass)
+    val passLabel = stringResource(when (item.status) {
+        CheckStatus.ERROR -> R.string.status_fail
+        CheckStatus.SKIPPED -> R.string.check_skipped
+        CheckStatus.UNSUPPORTED -> R.string.check_unsupported
+        else -> R.string.pass
+    })
     val title = localizedDetectorTitle(item)
     val description = localizedDetectorDescription(item)
 
@@ -441,7 +448,7 @@ fun CheckResultCard(item: CheckResult) {
                     color = accentSurface
                 ) {
                     Text(
-                        if (item.detected) stringResource(R.string.found) else stringResource(R.string.pass),
+                        if (item.detected) foundLabel else passLabel,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -497,22 +504,24 @@ private fun categoryIcon(category: CheckCategory): ImageVector = when (category)
 }
 
 @Composable
-private fun categoryLabel(category: DetectionCategory): String = stringResource(when (category) {
-    DetectionCategory.SU_BINARIES -> R.string.category_su
-    DetectionCategory.ROOT_APPS -> R.string.category_apps
-    DetectionCategory.SYSTEM_PROPS -> R.string.category_props
-    DetectionCategory.MOUNT_POINTS -> R.string.category_mounts
-    DetectionCategory.BUILD_TAGS -> R.string.category_build
-    DetectionCategory.BUSYBOX -> R.string.category_binaries
-    DetectionCategory.WRITABLE_PATHS -> R.string.category_paths
-    DetectionCategory.MAGISK -> R.string.category_runtime
-    DetectionCategory.FRIDA -> R.string.category_frida
-    DetectionCategory.EMULATOR -> R.string.category_emulator
-    DetectionCategory.CUSTOM_ROM -> R.string.category_rom
+private fun categoryLabel(category: CheckCategory): String = stringResource(when (category) {
+    CheckCategory.SU_BINARIES -> R.string.category_su
+    CheckCategory.ROOT_APPS -> R.string.category_apps
+    CheckCategory.SYSTEM_PROPS -> R.string.category_props
+    CheckCategory.MOUNT_POINTS -> R.string.category_mounts
+    CheckCategory.BUILD_TAGS -> R.string.category_build
+    CheckCategory.BUSYBOX -> R.string.category_binaries
+    CheckCategory.WRITABLE_PATHS -> R.string.category_paths
+    CheckCategory.MAGISK -> R.string.category_runtime
+    CheckCategory.FRIDA -> R.string.category_frida
+    CheckCategory.EMULATOR -> R.string.category_emulator
+    CheckCategory.CUSTOM_ROM -> R.string.category_rom
+    CheckCategory.INTEGRITY -> R.string.category_integrity
+    CheckCategory.SCANNER -> R.string.category_scanner
 })
 
 private fun buildDetectionCopyText(
-    item: DetectionItem,
+    item: CheckResult,
     title: String,
     description: String,
     foundLabel: String,
