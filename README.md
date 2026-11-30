@@ -48,8 +48,8 @@ Or grab the latest CI artifact from **Actions**.
 
 - Android Studio Hedgehog or later
 - Android SDK (API 36)
-- NDK 27
-- JDK 17
+- NDK 28.0.12433566
+- JDK 17 (use `JAVA_HOME` if your system defaults to a newer JDK)
 - CMake 3.22.1
 
 ### Steps
@@ -67,6 +67,23 @@ The debug APK will be at:
 For a signed release build see the **Release workflow** section below.
 
 ---
+
+## Development checks
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+Unit tests cover scan concurrency, cancellation, retries and result aggregation.
+Robolectric Compose tests cover the scan actions, progress, error recovery and
+unknown hardware results; rendered examples are written to `app/build/screenshots/`.
+Root and hardware detection still need validation on physical stock and rooted
+devices; JVM tests do not validate kernel, SELinux or hardware attestation behavior.
+
+The UI uses Material 3 with system dynamic colors on Android 12+, light/dark
+themes, bottom navigation on phones and a navigation rail at 600dp and above.
+Google Sans is bundled for offline use; its source revision and SIL Open Font
+License are included in `app/src/main/assets/licenses/`.
 
 ## Release Workflow
 

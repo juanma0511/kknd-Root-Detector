@@ -9,8 +9,6 @@ import android.security.keystore.StrongBoxUnavailableException
 import com.juanma0511.rootdetector.model.CheckStatus
 import com.juanma0511.rootdetector.model.HwCheckItem
 import com.juanma0511.rootdetector.model.HwGroup
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -19,7 +17,8 @@ import javax.security.auth.x500.X500Principal
 class HwSecurityDetector(private val context: Context) {
 
     fun runAllChecks(progressCallback: (Int) -> Unit = {}): List<HwCheckItem> {
-        val checks = mutableListOf<() -> HwCheckItem>(
+        val keyAttest = KeyAttestationChecker(context)
+        val checks = listOf<() -> HwCheckItem>(
             ::checkTeeAvailability,
             ::checkKeystoreBacking,
             ::checkStrongBox,
@@ -31,23 +30,17 @@ class HwSecurityDetector(private val context: Context) {
             ::checkVbmetaDigest,
             ::checkAvbVersion,
             ::checkEncryptionState,
-            ::checkSecurityPatchLevel
+            ::checkSecurityPatchLevel,
+            { keyAttest.checkKeyAttestationChain(strongBox = false) },
+            { keyAttest.checkKeyAttestationChain(strongBox = true) },
+            { keyAttest.checkRootCertTrust() }
         )
-        val items = mutableListOf<HwCheckItem>()
-        val total = (checks.size + 3).coerceAtLeast(1)
-        var done = 0
-        fun tick() { done++; progressCallback((done * 100) / total) }
-
-        checks.forEach { check ->
-            items += check().also { tick() }
+        return buildList {
+            checks.forEachIndexed { index, check ->
+                add(check())
+                progressCallback((index + 1) * 100 / checks.size)
+            }
         }
-
-        val keyAttest = KeyAttestationChecker(context)
-        items += keyAttest.checkKeyAttestationChain(strongBox = false).also { tick() }
-        items += keyAttest.checkKeyAttestationChain(strongBox = true).also { tick() }
-        items += keyAttest.checkRootCertTrust().also { tick() }
-
-        return items
     }
 
     private fun isBootStateCompromised(): Boolean {
@@ -463,8 +456,5 @@ class HwSecurityDetector(private val context: Context) {
         )
     }
 
-    private fun getProp(key: String): String = try {
-        val process = Runtime.getRuntime().exec("getprop $key")
-        BufferedReader(InputStreamReader(process.inputStream)).readLine()?.trim() ?: ""
-    } catch (_: Exception) { "" }
+    private fun getProp(key: String): String = DetectorTrust.getProp(key)
 }

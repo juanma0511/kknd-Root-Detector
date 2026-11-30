@@ -1,0 +1,2 @@
+Google Sans from https://github.com/google/fonts/tree/d4eb04601981780781306966afb88e876652bab4/ofl/googlesans
+Unmodified variable font. SIL Open Font License: GoogleSans-OFL.txt

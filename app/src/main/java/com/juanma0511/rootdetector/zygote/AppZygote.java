@@ -180,17 +180,8 @@ public final class AppZygote implements ZygotePreload {
     //  SELinux context-validity oracle
     // ---------------------------------------------------------------------
     //
-    //  Asks the live kernel policy whether a root framework's SELinux footprint
-    //  is present, using the same direct-selinuxfs primitives. contextExists()
-    //  is the context-validity oracle proper: writing a context to
-    //  /sys/fs/selinux/context (plus the two fallback probes) tells us whether
-    //  the type is in the loaded policy. For KernelSU we additionally consult a
-    //  merged AVC allow rule (untrusted_app -> ksu:binder call), which catches
-    //  variants whose type exists but never forms a valid full context.
-    //
-    //  A negative-control sentinel that no real policy can contain must be
-    //  rejected first; if the oracle accepts it, it is rubber-stamping and we
-    //  emit no verdict.
+    // Require the kernel to accept the current context and reject an invalid
+    // context before using the live policy as evidence.
 
     private static String runContextValidityOracle() {
         if (!SELinux.isSELinuxEnabled()) {
@@ -204,24 +195,22 @@ public final class AppZygote implements ZygotePreload {
             return "ERROR: SELinux is permissive";
         }
 
-        // Self-test: an impossible sentinel context must be rejected.
-        if (contextExistsQuiet("u:r:rootdetector_oracle_sentinel_9x3q:s0")
-                || contextExistsQuiet("u:object_r:rootdetector_oracle_sentinel_9x3q_file:s0")) {
-            return "ERROR: oracle self-test failed (sentinel context accepted)";
+        if (!SELinux.contextExists(context)
+                || SELinux.contextExists("u:r:rootdetector_oracle_sentinel_9x3q:s0")) {
+            return "ERROR: oracle self-test failed";
         }
 
         var found = new LinkedHashSet<String>();
-        if (contextExistsQuiet("u:r:ksu:s0") || contextExistsQuiet("u:object_r:ksu_file:s0")
-                || accessQuiet("u:r:untrusted_app:s0", "u:r:ksu:s0", "binder", "call")) {
+        if (SELinux.contextExists("u:r:ksu:s0") || SELinux.contextExists("u:object_r:ksu_file:s0")) {
             found.add("KernelSU");
         }
-        if (contextExistsQuiet("u:r:magisk:s0") || contextExistsQuiet("u:object_r:magisk_file:s0")) {
+        if (SELinux.contextExists("u:r:magisk:s0") || SELinux.contextExists("u:object_r:magisk_file:s0")) {
             found.add("Magisk");
         }
-        if (contextExistsQuiet("u:r:apd:s0") || contextExistsQuiet("u:object_r:apd_exec:s0")) {
+        if (SELinux.contextExists("u:r:apd:s0") || SELinux.contextExists("u:object_r:apd_exec:s0")) {
             found.add("APatch");
         }
-        if (contextExistsQuiet("u:object_r:lsposed_file:s0")) {
+        if (SELinux.contextExists("u:object_r:lsposed_file:s0")) {
             found.add("LSPosed");
         }
 
@@ -229,24 +218,5 @@ public final class AppZygote implements ZygotePreload {
             return "ROOT: " + String.join(", ", found) + " via SELinux context validity oracle";
         }
         return "CLEAN: no root SELinux contexts found in live policy";
-    }
-
-    /** contextExists() that swallows an unexpected-errno throw as "not found". */
-    private static boolean contextExistsQuiet(String context) {
-        try {
-            return SELinux.contextExists(context);
-        } catch (RuntimeException e) {
-            Log.w(TAG, "contextExists(" + context + "): " + e.getMessage());
-            return false;
-        }
-    }
-
-    private static boolean accessQuiet(String scon, String tcon, String tclass, String perm) {
-        try {
-            return SELinux.checkSELinuxAccess(scon, tcon, tclass, perm);
-        } catch (RuntimeException e) {
-            Log.w(TAG, "checkSELinuxAccess: " + e.getMessage());
-            return false;
-        }
     }
 }

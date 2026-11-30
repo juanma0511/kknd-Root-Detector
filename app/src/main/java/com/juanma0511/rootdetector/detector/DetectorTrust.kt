@@ -20,17 +20,24 @@ object DetectorTrust {
         return lower.contains("oplu") || lower.contains("oplusex")
     }
 
-    fun getProp(key: String): String = try {
-        val process = Runtime.getRuntime().exec("getprop $key")
-        val finished = process.waitFor(1, TimeUnit.SECONDS)
-        if (!finished) {
-            process.destroyForcibly()
-            ""
-        } else {
-            process.inputStream.bufferedReader().readLine()?.trim().orEmpty()
+    fun getProp(key: String): String {
+        val process = try {
+            ProcessBuilder("getprop", key).start()
+        } catch (_: Exception) {
+            return ""
         }
-    } catch (_: Exception) {
-        ""
+        return try {
+            if (process.waitFor(1, TimeUnit.SECONDS) && process.exitValue() == 0) {
+                process.inputStream.bufferedReader().use { it.readLine()?.trim().orEmpty() }
+            } else ""
+        } catch (_: Exception) {
+            ""
+        } finally {
+            process.destroyForcibly()
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            runCatching { process.outputStream.close() }
+        }
     }
 
     fun bootLooksTrustedLocked(): Boolean {
@@ -170,36 +177,6 @@ object DetectorTrust {
 
         return false
     }
-
-    fun suBinaryCorroborated(foundPaths: List<String>): Boolean {
-        if (foundPaths.isEmpty()) return false
-        val hasSuidOrExec = foundPaths.any { path ->
-            runCatching {
-                val st = android.system.Os.stat(path)
-                (st.st_mode and android.system.OsConstants.S_ISUID) != 0 ||
-                (st.st_mode and android.system.OsConstants.S_IXUSR) != 0
-            }.getOrDefault(false)
-        }
-        if (hasSuidOrExec) return true
-        val knownRootDirs = setOf("/su/bin", "/su/xbin", "/data/local/bin", "/data/local/xbin")
-        return foundPaths.any { path -> knownRootDirs.any { dir -> path.startsWith(dir) } }
-    }
-
-    fun suBinaryIsOemBenign(foundPaths: List<String>): Boolean {
-        if (foundPaths.isEmpty()) return false
-        return foundPaths.all { it in OEM_STOCK_SU_PATHS } && foundPaths.none { path ->
-            runCatching {
-                val st = android.system.Os.stat(path)
-                (st.st_mode and android.system.OsConstants.S_ISUID) != 0 ||
-                (st.st_mode and android.system.OsConstants.S_IXUSR) != 0
-            }.getOrDefault(false)
-        }
-    }
-
-    val OEM_STOCK_SU_PATHS = setOf(
-        "/system/xbin/su",
-        "/system/bin/su",
-    )
 
     private fun isZeroLike(value: String): Boolean {
         val normalized = value.filterNot { it == ':' || it == '-' || it.isWhitespace() }

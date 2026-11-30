@@ -94,35 +94,12 @@ public final class SELinux {
             Os.write(file.getFD(), data, 0, data.length);
             return true;
         } catch (ErrnoException e) {
-            if (e.errno != OsConstants.EINVAL) {
-                throw new RuntimeException("security_check_context errno=" + e.errno, e);
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("security_check_context: " + e.getMessage(), e);
-        }
-
-        try {
-            access(context, context, 0);
-            return true;
-        } catch (ErrnoException e) {
-            if (e.errno != OsConstants.EINVAL) {
-                throw new RuntimeException("selinux_check_access: " + e.getMessage(), e);
-            }
-        }
-
-        try (var current = new FileOutputStream("/proc/self/attr/current")) {
-            Os.write(current.getFD(), data, 0, data.length);
-            throw new RuntimeException("SELinux is broken");
-        } catch (ErrnoException e) {
             if (e.errno == OsConstants.EINVAL) {
                 return false;
             }
-            if (e.errno == OsConstants.EPERM) {
-                return true;
-            }
-            throw new RuntimeException("setcon errno=" + e.errno, e);
+            throw new RuntimeException("security_check_context errno=" + e.errno, e);
         } catch (IOException e) {
-            throw new RuntimeException("setcon: " + e.getMessage(), e);
+            throw new RuntimeException("security_check_context: " + e.getMessage(), e);
         }
     }
 

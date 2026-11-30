@@ -10,9 +10,7 @@ import android.security.keystore.StrongBoxUnavailableException
 import com.juanma0511.rootdetector.model.CheckStatus
 import com.juanma0511.rootdetector.model.HwCheckItem
 import com.juanma0511.rootdetector.model.HwGroup
-import java.io.BufferedReader
 import java.io.ByteArrayInputStream
-import java.io.InputStreamReader
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -232,7 +230,8 @@ class KeyAttestationChecker(private val context: Context) {
                     append(message)
                 }
             }
-            if (strongBox && throwable is StrongBoxUnavailableException) {
+            if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                throwable is StrongBoxUnavailableException) {
                 break
             }
         }
@@ -334,10 +333,7 @@ class KeyAttestationChecker(private val context: Context) {
         return unlocked || badVerifiedBoot || badVerity || zeroDigest || zeroBootKey
     }
 
-    private fun getProp(key: String): String = try {
-        val process = Runtime.getRuntime().exec("getprop $key")
-        BufferedReader(InputStreamReader(process.inputStream)).readLine()?.trim() ?: ""
-    } catch (_: Exception) { "" }
+    private fun getProp(key: String): String = DetectorTrust.getProp(key)
 
     private fun attestationExtensionOid(cert: X509Certificate): String? {
         return when {

@@ -2,6 +2,7 @@ package com.juanma0511.rootdetector.detector
 
 import com.juanma0511.rootdetector.model.DetectionCategory
 import com.juanma0511.rootdetector.model.DetectionItem
+import com.juanma0511.rootdetector.model.RootEvidence
 import com.juanma0511.rootdetector.model.Severity
 
 class NativeChecks {
@@ -26,40 +27,58 @@ class NativeChecks {
     private external fun runNativeChecks(): Array<String>
 
     fun run(): List<DetectionItem> {
-        if (!libLoaded) return emptyList()
+        if (!libLoaded) return listOf(unavailable(libError))
 
         return try {
-            val raw = runNativeChecks()
-            raw.mapNotNull { entry ->
-                val idx = entry.indexOf('|')
-                if (idx < 0) return@mapNotNull null
-                val name = entry.substring(0, idx)
-                val desc = entry.substring(idx + 1)
-
-                DetectionItem(
-                    id = "native_${name.lowercase().replace(" ", "_").take(30)}",
-                    name = name,
-                    description = desc,
-                    category = classifyCategory(name),
-                    severity = classifySeverity(name),
-                    detected = true,
-                    detail = desc
-                )
-            }
+            parseFindings(runNativeChecks())
         } catch (e: Exception) {
-            listOf(
-                DetectionItem(
-                    id = "native_error",
-                    name = "Native checks error",
-                    description = e.message ?: "Unknown native error",
-                    category = DetectionCategory.MAGISK,
-                    severity = Severity.WARNING,
-                    detected = false,
-                    detail = e.message
-                )
-            )
+            listOf(unavailable(e.message))
+        } catch (e: LinkageError) {
+            listOf(unavailable(e.message))
         }
     }
+
+    internal fun parseFindings(entries: Array<String>): List<DetectionItem> = buildList {
+        var malformed = false
+        for (entry in entries) {
+            val fields = entry.split('|', limit = 3)
+            if (fields.size != 3 || fields[0].isBlank() || fields[1].isBlank()) {
+                malformed = true
+                continue
+            }
+            val (id, name, detail) = fields
+            val evidence = when (id) {
+                "uid_root_direct" -> RootEvidence.ROOT_PROCESS
+                "magisk_root_peer", "apatch_root_peer" -> RootEvidence.ROOT_DAEMON
+                "magisk_mirror" -> RootEvidence.MAGISK_MOUNT
+                "ksu_sysfs" -> RootEvidence.KERNELSU_NODE
+                "apatch_node" -> RootEvidence.APATCH_NODE
+                else -> null
+            }
+            add(DetectionItem(
+                id = "native_$id",
+                name = name,
+                description = detail,
+                category = classifyCategory(name),
+                severity = if (evidence != null) Severity.HIGH else Severity.WARNING,
+                detected = true,
+                detail = detail,
+                rootEvidence = setOfNotNull(evidence)
+            ))
+        }
+        if (malformed) add(unavailable("Invalid native finding format"))
+    }
+
+    private fun unavailable(detail: String?) = DetectionItem(
+        id = "native_error",
+        name = "Native checks unavailable",
+        description = "The native detection layer could not run.",
+        category = DetectionCategory.MAGISK,
+        severity = Severity.WARNING,
+        detected = false,
+        detail = detail,
+        available = false
+    )
 
     private fun classifyCategory(name: String): DetectionCategory = when {
         name.contains("Frida", ignoreCase = true) ||
@@ -97,20 +116,5 @@ class NativeChecks {
         name.contains("PTY", ignoreCase = true) ||
         name.contains("Env", ignoreCase = true)             -> DetectionCategory.MAGISK
         else                                                 -> DetectionCategory.MAGISK
-    }
-
-    private fun classifySeverity(name: String): Severity = when {
-        name.contains("prctl", ignoreCase = true) ||
-        name.contains("kill 0x", ignoreCase = true) ||
-        name.contains("SU Exec", ignoreCase = true) ||
-        name.contains("Magisk Socket", ignoreCase = true) ||
-        name.contains("Mount Loophole", ignoreCase = true) ||
-        name.contains("resetprop", ignoreCase = true) ||
-        name.contains("Frida", ignoreCase = true) ||
-        name.contains("uid=0", ignoreCase = true)           -> Severity.HIGH
-        name.contains("Custom ROM", ignoreCase = true) ||
-        name.contains("Bootloader", ignoreCase = true) ||
-        name.contains("PTY", ignoreCase = true)             -> Severity.WARNING
-        else                                                 -> Severity.HIGH
     }
 }

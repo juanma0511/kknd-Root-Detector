@@ -13,13 +13,13 @@
     <string name="ready_to_scan">Ready to Scan</string>
     <string name="scanning">Scanning...</string>
     <string name="root_detected">Root Detected</string>
-    <string name="suspicious">Suspicious</string>
-    <string name="device_clean">Device Clean</string>
+    <string name="suspicious">Indicators to review</string>
+    <string name="device_clean">No root indicators found</string>
     <string name="tap_to_run_analysis">Tap below to run a full security analysis</string>
     <string name="running_checks">Running %1$d%% of checks...</string>
     <string name="indicators_found">%1$d indicators found · %2$d high risk</string>
-    <string name="low_risk_indicators_found">%1$d low-risk indicators found</string>
-    <string name="all_checks_passed">All %1$d checks passed</string>
+    <string name="unconfirmed_indicators_found">%1$d findings. Root could not be confirmed.</string>
+    <string name="all_checks_passed">No indicators reported by %1$d checks</string>
     <string name="start_scan">Start Scan</string>
     <string name="scan_again">Scan Again</string>
     <string name="high">High</string>
@@ -180,7 +180,7 @@
     <string name="det_title_selinux_seqno">SELinux Sequence Number Oracle</string>
     <string name="det_title_install_source">APK Install Source</string>
 
-    <string name="det_desc_su_binary">Checks for su binary in known root paths. HIGH requires SUID/exec or root-dir. LOW for known OEM stock stubs.</string>
+    <string name="det_desc_su_binary">Looks for su files in known paths. A file can be present without granting root.</string>
     <string name="det_desc_root_apps">Magisk, KernelSU, APatch, SuperSU, LSPosed and 50+ known packages</string>
     <string name="det_desc_dangerous_props">Debuggable builds, unlocked verified boot, adb root and persistent root props</string>
     <string name="det_desc_tee_available">Checks if keys can be backed by a hardware TEE</string>
@@ -202,4 +202,10 @@
     <string name="developer_role">Developer</string>
 
 <string name="built_with">Built with ❤️ for everyone! · Jetpack Compose</string>
+    <string name="scan_failed_title">Scan interrupted</string>
+    <string name="scan_failed_description">The scan could not finish. Try again to get a complete result.</string>
+    <string name="retry_scan">Try again</string>
+    <string name="incomplete_checks">Some checks unavailable</string>
+    <string name="hardware_result_summary">%1$d passed · %2$d warnings · %3$d failed · %4$d unknown</string>
+    <string name="unavailable_checks">%1$d checks unavailable. Review the details below.</string>
 </resources>
