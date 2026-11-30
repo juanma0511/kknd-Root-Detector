@@ -4,6 +4,7 @@ import com.juanma0511.rootdetector.model.CheckCategory
 import com.juanma0511.rootdetector.model.CheckResult
 import com.juanma0511.rootdetector.model.CheckStatus
 import com.juanma0511.rootdetector.model.Severity
+import com.juanma0511.rootdetector.model.RootEvidence
 
 internal class NativeChecks {
 
@@ -72,7 +73,7 @@ internal class NativeChecks {
         }
     }
 
-    private fun parseTaskResult(entry: String): CheckResult? {
+    internal fun parseTaskResult(entry: String): CheckResult? {
         val parts = entry.split(FIELD_SEPARATOR)
         if (parts.size < 5) return null
 
@@ -81,8 +82,10 @@ internal class NativeChecks {
         val taskName = parts[2]
         val taskDetail = parts[3]
         val signalCount = parts[4].toIntOrNull() ?: return null
-        val requiredParts = 5 + (signalCount * 3)
-        if (signalCount < 0 || parts.size < requiredParts) return null
+        if (taskId.isBlank() || taskName.isBlank() || signalCount < 0 ||
+            signalCount > (parts.size - 5) / 3 || parts.size != 5 + signalCount * 3) return null
+        val status = runCatching { CheckStatus.valueOf(rawStatus) }.getOrNull() ?: return null
+        if ((status == CheckStatus.DETECTED) != (signalCount > 0)) return null
 
         val signals = ArrayList<NativeSignal>(signalCount)
         var offset = 5
@@ -94,9 +97,6 @@ internal class NativeChecks {
             )
             offset += 3
         }
-
-        val status = runCatching { CheckStatus.valueOf(rawStatus) }
-            .getOrDefault(CheckStatus.ERROR)
 
         val classifierText = signals.firstOrNull()?.name ?: taskName
 
@@ -139,7 +139,17 @@ internal class NativeChecks {
             severity = severity,
             status = status,
             detail = if (signals.isNotEmpty()) detectedDetail else taskDetail.ifBlank { null },
-            evidence = evidence
+            evidence = evidence,
+            rootEvidence = if (status == CheckStatus.DETECTED) signals.mapNotNull { signal ->
+                when (signal.id) {
+                    "uid_root_direct" -> RootEvidence.ROOT_PROCESS
+                    "magisk_root_peer", "apatch_root_peer" -> RootEvidence.ROOT_DAEMON
+                    "magisk_mirror" -> RootEvidence.MAGISK_MOUNT
+                    "ksu_sysfs" -> RootEvidence.KERNELSU_NODE
+                    "apatch_node" -> RootEvidence.APATCH_NODE
+                    else -> null
+                }
+            }.toSet() else emptySet()
         )
     }
 

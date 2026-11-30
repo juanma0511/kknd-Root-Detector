@@ -1,5 +1,4 @@
 <resources>
-    <string name="scan_incomplete">Scan incomplete</string>
     <string name="scan_incomplete_detail">Some checks could not complete. Device status is inconclusive.</string>
     <string name="app_name">kknd Detector</string>
     <string name="appearance">Appearance</string>
@@ -15,13 +14,13 @@
     <string name="ready_to_scan">Ready to Scan</string>
     <string name="scanning">Scanning...</string>
     <string name="root_detected">Root Detected</string>
-    <string name="suspicious">Suspicious</string>
-    <string name="device_clean">Device Clean</string>
+    <string name="suspicious">Indicators to review</string>
+    <string name="device_clean">No root indicators found</string>
     <string name="tap_to_run_analysis">Tap below to run a full security analysis</string>
     <string name="running_checks">Running %1$d%% of checks...</string>
     <string name="indicators_found">%1$d indicators found · %2$d high risk</string>
-    <string name="low_risk_indicators_found">%1$d low-risk indicators found</string>
-    <string name="all_checks_passed">All %1$d checks passed</string>
+    <string name="unconfirmed_indicators_found">%1$d findings. Root could not be confirmed.</string>
+    <string name="all_checks_passed">No indicators reported by %1$d checks</string>
     <string name="start_scan">Start Scan</string>
     <string name="scan_again">Scan Again</string>
     <string name="high">High</string>
@@ -182,7 +181,7 @@
     <string name="det_title_selinux_seqno">SELinux Sequence Number Oracle</string>
     <string name="det_title_install_source">APK Install Source</string>
 
-    <string name="det_desc_su_binary">Checks for su binary in known root paths. HIGH requires SUID/exec or root-dir. LOW for known OEM stock stubs.</string>
+    <string name="det_desc_su_binary">Looks for su files in known paths. A file can be present without granting root.</string>
     <string name="det_desc_root_apps">Magisk, KernelSU, APatch, SuperSU, LSPosed and 50+ known packages</string>
     <string name="det_desc_dangerous_props">Debuggable builds, unlocked verified boot, adb root and persistent root props</string>
     <string name="det_desc_tee_available">Checks if keys can be backed by a hardware TEE</string>
@@ -191,7 +190,7 @@
     <string name="det_desc_keystore_backing">Reports the Android Keystore security level</string>
     <string name="det_desc_strongbox_feature">Checks if the device has a dedicated StrongBox security chip</string>
     <string name="det_desc_strongbox_key">Attempts to generate a key backed by StrongBox hardware</string>
-    <string name="det_desc_verified_boot_key">ro.boot.vbmeta.digest and ro.boot.bootkey should not be unknown or all-zero on a healthy verified boot chain</string>
+    <string name="det_desc_verified_boot_key">Reports the runtime boot-key property. Missing metadata is unavailable; trust is checked against signed attestation.</string>
     <string name="det_desc_bootloader_state">ro.boot.flash.locked - 1=locked (secure), 0=unlocked</string>
     <string name="det_desc_dm_verity">ro.boot.veritymode - enforcing means system partition is verified</string>
     <string name="det_desc_encryption">ro.crypto.state should be \'encrypted\' on all modern devices</string>
@@ -204,9 +203,13 @@
     <string name="developer_role">Developer</string>
 
 <string name="built_with">Built with ❤️ for everyone! · Jetpack Compose</string>
+    <string name="scan_failed_title">Scan interrupted</string>
+    <string name="scan_failed_description">The scan could not finish. Try again to get a complete result.</string>
+    <string name="retry_scan">Try again</string>
+    <string name="incomplete_checks">Some checks unavailable</string>
+    <string name="hardware_result_summary">%1$d passed · %2$d warnings · %3$d failed · %4$d unknown</string>
+    <string name="unavailable_checks">%1$d checks unavailable. Review the details below.</string>
     <string name="category_integrity">Integrity</string>
     <string name="category_scanner">Scanner</string>
     <string name="aar_contribution_bio">Added reusable AAR library API and structured scan results</string>
-    <string name="check_skipped">SKIPPED</string>
-    <string name="check_unsupported">UNSUPPORTED</string>
 </resources>

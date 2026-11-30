@@ -28,7 +28,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Test library and build AAR and demo
-        run: ./gradlew :rootdetector:testDebugUnitTest :rootdetector:assembleRelease :app:assembleDebug
+        run: ./gradlew :rootdetector:testDebugUnitTest :app:testDebugUnitTest :rootdetector:lintDebug :app:lintDebug :rootdetector:assembleRelease :app:assembleDebug
 
       - name: Test native scan state and concurrent isolation
         run: |

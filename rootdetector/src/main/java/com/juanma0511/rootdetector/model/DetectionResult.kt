@@ -36,6 +36,17 @@ enum class ScanStatus {
     INCOMPLETE
 }
 
+enum class RootEvidence {
+    ROOT_PROCESS,
+    ROOT_DAEMON,
+    MAGISK_MOUNT,
+    MAGISK_POLICY,
+    KERNELSU_NODE,
+    KERNELSU_POLICY,
+    APATCH_NODE,
+    APATCH_POLICY
+}
+
 data class CheckResult(
     val id: String,
     val name: String,
@@ -44,9 +55,11 @@ data class CheckResult(
     val severity: Severity,
     val status: CheckStatus,
     val detail: String? = null,
-    val evidence: Map<String, String> = detail?.let { mapOf("detail" to it) } ?: emptyMap()
+    val evidence: Map<String, String> = detail?.let { mapOf("detail" to it) } ?: emptyMap(),
+    val rootEvidence: Set<RootEvidence> = emptySet()
 ) {
     val detected: Boolean get() = status == CheckStatus.DETECTED
+    val available: Boolean get() = status == CheckStatus.DETECTED || status == CheckStatus.NOT_DETECTED
 }
 
 data class ScanSummary(
@@ -71,6 +84,7 @@ data class ScanResult(
     val isSuspicious: Boolean
         get() = status == ScanStatus.ROOTED || status == ScanStatus.SUSPICIOUS
 
+    val unavailableCount: Int get() = summary.failedChecks + summary.skippedChecks + summary.unsupportedChecks
     val detectedCount: Int get() = summary.detectedChecks
     val highRiskCount: Int get() = summary.highRiskDetections
     val warningCount: Int get() = summary.warningDetections

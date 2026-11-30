@@ -10,8 +10,6 @@ import com.juanma0511.rootdetector.model.CheckResult
 import com.juanma0511.rootdetector.model.CheckStatus
 import com.juanma0511.rootdetector.model.Severity
 import java.io.File
-import android.system.Os
-import android.system.OsConstants
 import com.juanma0511.rootdetector.zygote.DirtySepolicyClient
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,7 +42,6 @@ internal class RootDetector(private val context: Context) {
     private val binaryPaths = HardcodedSignals.binaryPaths
     private val protectedSystemPaths = HardcodedSignals.protectedSystemPaths
     private val fridaProcesses = HardcodedSignals.fridaProcesses
-    private val fridaPorts = HardcodedSignals.fridaPorts
     private val emulatorProducts = HardcodedSignals.emuProducts.toSet()
     private val kernelSuPackages = HardcodedSignals.kernelSuPackages
     private val kernelSuPaths = HardcodedSignals.kernelSuPaths
@@ -193,14 +190,9 @@ internal class RootDetector(private val context: Context) {
     private fun checkSuBinaries(): List<CheckResult> {
         val found = suPaths.filter { File(it).exists() }
         val (regularFound, _) = splitOplusMatches(found)
-        val severity = when {
-            DetectorTrust.suBinaryCorroborated(regularFound) -> Severity.HIGH
-            DetectorTrust.suBinaryIsOemBenign(regularFound) -> Severity.WARNING
-            else -> Severity.WARNING
-        }
         return listOf(det(
-            "su_binary", "SU Binary Paths", CheckCategory.SU_BINARIES, severity,
-            "Checks for su binary in known root paths. HIGH requires SUID/exec or root-dir. LOW for known OEM stock stubs.",
+            "su_binary", "SU Binary Paths", CheckCategory.SU_BINARIES, Severity.WARNING,
+            "Looks for su files in known paths. A file can be present without granting root.",
             regularFound.isNotEmpty(), regularFound.joinToString("\n").ifEmpty { null }
         ))
     }
@@ -216,7 +208,7 @@ internal class RootDetector(private val context: Context) {
         }
         val (regularFound, _) = splitOplusMatches(found)
         return listOf(det(
-            "root_apps", "Root Manager Apps", CheckCategory.ROOT_APPS, Severity.HIGH,
+            "root_apps", "Root Manager Apps", CheckCategory.ROOT_APPS, Severity.WARNING,
             "Magisk, KernelSU, APatch, SuperSU, LSPosed and 50+ known packages",
             regularFound.isNotEmpty(), regularFound.joinToString("\n").ifEmpty { null }
         ))
@@ -249,7 +241,7 @@ internal class RootDetector(private val context: Context) {
             }
         }
         return listOf(det(
-            "lsposed_companions", "LSPosed Companion Apps", CheckCategory.ROOT_APPS, Severity.HIGH,
+            "lsposed_companions", "LSPosed Companion Apps", CheckCategory.ROOT_APPS, Severity.WARNING,
             "Detects LSPosed companion apps and modules such as KnoxPatch and Scene",
             found.isNotEmpty(), found.joinToString("\n").ifEmpty { null }
         ))
@@ -299,7 +291,7 @@ internal class RootDetector(private val context: Context) {
     private fun checkDangerousProps(): List<CheckResult> {
         val found = GetPropCatalog.collectMatches(::getProp, GetPropCatalog.dangerousRootProps)
         return listOf(det(
-            "dangerous_props", "Dangerous System Props", CheckCategory.SYSTEM_PROPS, Severity.HIGH,
+            "dangerous_props", "Dangerous System Props", CheckCategory.SYSTEM_PROPS, Severity.WARNING,
             "Debuggable builds, unlocked verified boot, adb root and persistent root props",
             found.isNotEmpty(), found.joinToString("\n").ifEmpty { null }
         ))
@@ -317,7 +309,7 @@ internal class RootDetector(private val context: Context) {
         }
         val (regularFound, _) = splitOplusMatches(found)
         return listOf(det(
-            "root_binaries", "Root Binaries", CheckCategory.BUSYBOX, Severity.HIGH,
+            "root_binaries", "Root Binaries", CheckCategory.BUSYBOX, Severity.WARNING,
             "Searches for su, busybox, magisk, resetprop, KernelSU and APatch binaries in extended paths",
             regularFound.isNotEmpty(), regularFound.take(10).joinToString("\n").ifEmpty { null }
         ))
@@ -377,19 +369,17 @@ internal class RootDetector(private val context: Context) {
 
     private fun checkFrida(): List<CheckResult> {
         val evidence = linkedSetOf<String>()
-        fridaProcesses.forEach { name ->
-            if (isProcessRunning(name)) evidence += "process=$name"
-        }
-        val allFridaPorts = (fridaPorts + listOf(27043, 27044, 27047)).distinct()
-        allFridaPorts.forEach { port ->
-            val open = try {
-                val socket = java.net.Socket()
-                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 150)
-                socket.close()
-                true
-            } catch (_: Exception) { false }
-            if (open) evidence += "port=$port open"
-        }
+        try {
+            val process = ProcessBuilder("ps", "-A", "-o", "NAME").start()
+            try {
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.drop(1).map(String::trim).filter { it in fridaProcesses }
+                        .forEach { evidence += "process=$it" }
+                }
+            } finally {
+                process.destroy()
+            }
+        } catch (_: Exception) {}
         try {
             File("/proc/self/maps").forEachLine { line ->
                 val lower = line.lowercase()
@@ -399,33 +389,21 @@ internal class RootDetector(private val context: Context) {
                 }
             }
         } catch (_: Exception) {}
-        evidence += collectNetUnixMatches(listOf("frida", "gadget")).take(3)
+        evidence += collectNetUnixMatches(listOf("frida-agent", "frida-gadget", "frida-server")).take(3)
         try {
             File("/proc/self/fd").listFiles()?.forEach { fdEntry ->
                 runCatching {
                     val target = java.nio.file.Files.readSymbolicLink(fdEntry.toPath()).toString()
                     val lower = target.lowercase()
-                    if (lower.contains("frida") || lower.contains("gadget") || lower.contains("gum-js")) {
+                    if (lower.contains("frida-agent") || lower.contains("frida-gadget") || lower.contains("gum-js")) {
                         evidence += "fd -> $target"
                     }
                 }
             }
         } catch (_: Exception) {}
-        try {
-            File("/proc/net/tcp").forEachLine { line ->
-                val fields = line.trim().split(Regex("\\s+"))
-                if (fields.size < 4 || fields[0] == "sl") return@forEachLine
-                val localAddr = fields[1]
-                val port = localAddr.substringAfter(":").toIntOrNull(16) ?: return@forEachLine
-                val state = fields[3]
-                if (port in listOf(27042, 27043, 27044, 27047) && state == "0A") {
-                    evidence += "/proc/net/tcp: port $port listening"
-                }
-            }
-        } catch (_: Exception) {}
         return listOf(det(
             "frida", "Frida Instrumentation", CheckCategory.FRIDA, Severity.HIGH,
-            "Checks Frida processes, loopback ports 27042-27047, unix sockets, injected maps, FDs and /proc/net/tcp",
+            "Checks Frida-specific process names, Unix sockets, loaded mappings and file descriptors",
             evidence.isNotEmpty(), evidence.joinToString("\n").ifEmpty { null }
         ))
     }
@@ -699,19 +677,9 @@ internal class RootDetector(private val context: Context) {
             }
         }
         val (regularFound, _) = splitOplusMatches(found)
-        val isSuidOrExec = regularFound.any { path ->
-            runCatching {
-                val st = Os.stat(path)
-                (st.st_mode and OsConstants.S_ISUID) != 0 || (st.st_mode and OsConstants.S_IXUSR) != 0
-            }.getOrDefault(false)
-        }
-        val severity = when {
-            isSuidOrExec -> Severity.HIGH
-            else         -> Severity.WARNING
-        }
         return listOf(det(
-            "su_in_path", "SU in \$PATH", CheckCategory.SU_BINARIES, severity,
-            "Walks PATH for su binaries. HIGH requires SUID or execute bit. Non-executable path hits are LOW.",
+            "su_in_path", "SU in \$PATH", CheckCategory.SU_BINARIES, Severity.WARNING,
+            "Looks for su files on PATH. An executable file alone does not establish root access.",
             regularFound.isNotEmpty(), regularFound.joinToString("\n").ifEmpty { null }
         ))
     }
@@ -760,19 +728,16 @@ internal class RootDetector(private val context: Context) {
             "Only WARNING results count as a detection. ERROR is reported as an incomplete check.",
             isWarning,
             result.take(500),
-            when {
+            status = when {
                 isWarning -> CheckStatus.DETECTED
+                result.startsWith("OK:") -> CheckStatus.NOT_DETECTED
                 result.startsWith("ERROR: app_zygote unsupported") -> CheckStatus.UNSUPPORTED
-                result.startsWith("ERROR:") -> CheckStatus.ERROR
-                else -> CheckStatus.NOT_DETECTED
+                else -> CheckStatus.ERROR
             }
         ))
     }
 
     private fun checkContextValidityOracle(): List<CheckResult> {
-        // Runs the context-validity oracle inside the app_zygote isolated
-        // process (the only app-reachable SELinux domain holding
-        // security:check_context / compute_av). See AppZygote.runContextValidityOracle.
         val result = runCatching { DirtySepolicyClient.queryContextValidity(context) }
             .getOrDefault("ERROR: query exception")
         // Result contract:
@@ -786,19 +751,18 @@ internal class RootDetector(private val context: Context) {
             "SELinux Context Validity Oracle (App-Zygote)",
             CheckCategory.SYSTEM_PROPS,
             severity,
-            "From the app_zygote isolated process, asks the live kernel policy whether a root " +
-            "framework's SELinux footprint is present via two oracles: raw selinuxfs context " +
-            "validity (e.g. u:object_r:ksu_file:s0) and AVC rule lookup (e.g. untrusted_app -> " +
-            "ksu:binder call). Negative sentinel controls guard against rubber-stamping. Only " +
-            "ROOT counts as a detection; CLEAN is negative and ERROR is reported separately.",
+            "Checks exact framework contexts in the live SELinux policy after testing a known " +
+            "valid context and an invalid context.",
             isRoot,
-            result.take(500),
-            when {
+            result.take(500)
+        ).copy(
+            status = when {
                 isRoot -> CheckStatus.DETECTED
+                result.startsWith("CLEAN:") -> CheckStatus.NOT_DETECTED
                 result.startsWith("ERROR: app_zygote unsupported") -> CheckStatus.UNSUPPORTED
-                result.startsWith("ERROR:") -> CheckStatus.ERROR
-                else -> CheckStatus.NOT_DETECTED
-            }
+                else -> CheckStatus.ERROR
+            },
+            rootEvidence = readPolicyEvidence(result)
         ))
     }
 
@@ -920,17 +884,7 @@ internal class RootDetector(private val context: Context) {
         detail = detail
     )
 
-    private fun getProp(key: String): String = try {
-        val p = Runtime.getRuntime().exec("getprop $key")
-        val finished = p.waitFor(1, java.util.concurrent.TimeUnit.SECONDS)
-        if (!finished) { p.destroyForcibly(); "" }
-        else p.inputStream.bufferedReader().readLine()?.trim() ?: ""
-    } catch (_: Exception) { "" }
-
-    private fun isProcessRunning(name: String): Boolean = try {
-        Runtime.getRuntime().exec("ps -A").inputStream
-            .bufferedReader().lineSequence().any { it.contains(name) }
-    } catch (_: Exception) { false }
+    private fun getProp(key: String): String = DetectorTrust.getProp(key)
 
     private fun parseUtcPropDate(value: String): Date? {
         val trimmed = value.trim()
@@ -2767,7 +2721,7 @@ internal class RootDetector(private val context: Context) {
         System.getenv("TMP_PATH")?.let { if (isZygiskTmp(it)) evidence += "TMP_PATH=$it" }
         runCatching {
             File("/proc/self/environ").readBytes().toString(Charsets.ISO_8859_1)
-                .split('\u0000').forEach { entry ->
+                .split("\u0000").forEach { entry ->
                     if (entry.startsWith("TMP_PATH=") && isZygiskTmp(entry)) evidence += entry.take(120)
                 }
         }

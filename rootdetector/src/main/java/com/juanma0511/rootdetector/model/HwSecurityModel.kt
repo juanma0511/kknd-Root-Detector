@@ -28,5 +28,6 @@ data class HwScanResult(
     val failCount: Int get() = items.count { it.status == HwCheckStatus.FAIL }
     val warnCount: Int get() = items.count { it.status == HwCheckStatus.WARN }
     val passCount: Int get() = items.count { it.status == HwCheckStatus.PASS }
+    val unknownCount: Int get() = items.count { it.status == HwCheckStatus.UNKNOWN }
     val overallOk: Boolean get() = items.isNotEmpty() && passCount == items.size
 }

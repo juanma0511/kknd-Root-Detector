@@ -6,6 +6,7 @@ import com.juanma0511.rootdetector.model.ScanResult
 import com.juanma0511.rootdetector.model.ScanStatus
 import com.juanma0511.rootdetector.model.ScanSummary
 import com.juanma0511.rootdetector.model.Severity
+import com.juanma0511.rootdetector.model.RootEvidence
 
 internal object ResultAggregator {
 
@@ -24,8 +25,14 @@ internal object ResultAggregator {
             unsupportedChecks = checks.count { it.status == CheckStatus.UNSUPPORTED }
         )
 
+        val rootEvidence = checks.asSequence().filter { it.detected }
+            .flatMap { it.rootEvidence.asSequence() }.toSet()
+        val confirmedRoot = RootEvidence.ROOT_PROCESS in rootEvidence || RootEvidence.ROOT_DAEMON in rootEvidence ||
+            (RootEvidence.MAGISK_MOUNT in rootEvidence && RootEvidence.MAGISK_POLICY in rootEvidence) ||
+            (RootEvidence.KERNELSU_NODE in rootEvidence && RootEvidence.KERNELSU_POLICY in rootEvidence) ||
+            (RootEvidence.APATCH_NODE in rootEvidence && RootEvidence.APATCH_POLICY in rootEvidence)
         val status = when {
-            summary.highRiskDetections > 0 -> ScanStatus.ROOTED
+            confirmedRoot -> ScanStatus.ROOTED
             summary.detectedChecks > 0 -> ScanStatus.SUSPICIOUS
             checks.isEmpty() || summary.failedChecks > 0 || summary.skippedChecks > 0 || summary.unsupportedChecks > 0 -> ScanStatus.INCOMPLETE
             else -> ScanStatus.CLEAN

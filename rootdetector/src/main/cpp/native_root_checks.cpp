@@ -7,7 +7,6 @@
 #include <sstream>
 #include <fstream>
 #include <sys/stat.h>
-#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/mman.h>
@@ -25,6 +24,7 @@
 #include <errno.h>
 #include <dlfcn.h>
 #include <signal.h>
+#include <mutex>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -143,27 +143,7 @@ static pid_t find_pid_by_cmd_fragment(const char* needle) {
     return -1;
 }
 
-static void detectKernelsu() {
-    errno = 0; prctl(0xDEAD, 0, 0, 0, 0);
-    if (errno != EINVAL) {
-        add("ksu_prctl", "KernelSU (prctl 0xDEAD)",
-            "prctl(0xDEAD) errno!=EINVAL — KernelSU kernel hook confirmed");
-        return;
-    }
-    errno = 0; prctl(PR_SET_MM, 0xDEAD, 0, 0, 0);
-    if (errno != EINVAL && errno != EPERM)
-        add("ksu_prctl2", "KernelSU Next (prctl PR_SET_MM)",
-            "prctl(PR_SET_MM,0xDEAD) unexpected errno — KSU Next hook");
-}
-
-static void detectKernelsuKill() {
-    errno = 0; kill(0x1314, 0);
-    if (errno == 0)
-        add("ksu_kill", "KernelSU (kill 0x1314)",
-            "kill(0x1314,0) returned 0 — KernelSU intercepting kill() syscall");
-}
-
-static void detectKernelsuJbd2() {
+static void detectKernelSuNodes() {
     const char* ksu_nodes[] = {
         "/sys/module/kernelsu", "/sys/kernel/ksu",
         "/proc/kernelsu", "/sys/fs/kernelsu", nullptr
@@ -177,23 +157,33 @@ static void detectKernelsuJbd2() {
     }
 }
 
+// Authenticate the peer of a known root daemon using credentials supplied by the kernel.
+static bool connectToRootDaemon(const char* name) {
+    int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (sock < 0) return false;
+
+    struct sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    size_t nameLen = strlen(name);
+    memcpy(addr.sun_path + 1, name, nameLen);
+    socklen_t addressLen = offsetof(struct sockaddr_un, sun_path) + 1 + nameLen;
+    struct timeval timeout{0, 100000};
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+
+    struct ucred peer{};
+    socklen_t peerLen = sizeof(peer);
+    bool rootPeer = connect(sock, reinterpret_cast<struct sockaddr*>(&addr), addressLen) == 0 &&
+        getsockopt(sock, SOL_SOCKET, SO_PEERCRED, &peer, &peerLen) == 0 &&
+        peerLen == sizeof(peer) && peer.pid > 0 && peer.uid == 0;
+    close(sock);
+    return rootPeer;
+}
+
 static void detectMagiskSocket() {
-    const char* names[] = {"magisk_service","magiskd","magisksu","zygisk_lp64","zygisk_lp32",nullptr};
-    for (int i = 0; names[i]; i++) {
-        int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sock < 0) continue;
-        struct sockaddr_un addr{};
-        addr.sun_family = AF_UNIX;
-        size_t nlen = strlen(names[i]);
-        memcpy(addr.sun_path + 1, names[i], nlen);
-        socklen_t len = offsetof(struct sockaddr_un, sun_path) + 1 + nlen;
-        struct timeval tv{0, 100000};
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        int r = connect(sock, (struct sockaddr*)&addr, len);
-        close(sock);
-        if (r == 0) {
-            add("magisk_sock", "Magisk Daemon Socket",
-                std::string("Connected to abstract socket @") + names[i]);
+    for (const char* name : {"magisk_service", "magiskd", "magisksu"}) {
+        if (connectToRootDaemon(name)) {
+            add("magisk_root_peer", "Privileged Magisk Daemon",
+                std::string("Kernel reports UID 0 for the peer on @") + name);
             return;
         }
     }
@@ -291,8 +281,10 @@ static void detectSuBinary() {
             struct stat st{};
             if (stat(p, &st) == 0) {
                 found.push_back(p);
-                if (st.st_mode & S_ISUID)
+                if (S_ISREG(st.st_mode) && st.st_uid == 0 && (st.st_mode & S_ISUID) &&
+                    (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH))) {
                     setuid_found.push_back(p);
+                }
             }
         }
     }
@@ -494,7 +486,7 @@ static void detectRootUnixSockets() {
         "magisk", "zygisk", "ksud", "kernelsu", "apatch",
         "lsposed", "lspd", "riru", "shamiko", "trickystore", "tricky_store",
         "zygisk_next", "znext", "kpatch", "kpatch_d", "susfs",
-        "lsplant", "frida", "gadget",
+        "lsplant", "frida-agent", "frida-gadget", "frida-server",
         nullptr
     };
     std::vector<std::string> found;
@@ -835,7 +827,12 @@ static void detectMountAnomalies() {
         iss >> dev >> mp >> fs >> opts;
         if (fs == "tmpfs" && mp == "/sbin") has_magisk_tmpfs = true;
         if (mp == "/debug_ramdisk") has_debug_ramdisk = true;
-        if (mp.find("/.magisk") != std::string::npos) has_magisk_mirror = true;
+        for (const char* path : {"/sbin/.magisk", "/debug_ramdisk/.magisk", "/dev/.magisk"}) {
+            if (mp == path || mp.compare(0, strlen(path) + 1, std::string(path) + "/") == 0) {
+                has_magisk_mirror = true;
+                break;
+            }
+        }
         if (fs == "overlay" &&
             (mp == "/system" || mp == "/vendor" || mp == "/product" || mp == "/system_root") &&
             (contains_ci(line, "/data/adb") || contains_ci(line, ".magisk") ||
@@ -973,18 +970,6 @@ static void detectLspHook() {
 }
 
 static void detectFrida() {
-    int sock = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (sock >= 0) {
-        struct sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(27042);
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        struct timeval tv{0, 100000};
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0)
-            add("frida_port", "Frida Server (port 27042)", "Frida server on 127.0.0.1:27042");
-        close(sock);
-    }
     std::ifstream maps("/proc/self/maps");
     if (!maps) return;
     std::string line;
@@ -1282,23 +1267,6 @@ static void detectEvilServices() {
 
     if (found)
         add("evil_services", "Thanox/Scene Process Manager", "Process manager detected:" + d);
-
-    const char* scene_ports[] = {"27183", "27184"};
-    for (auto& port_str : scene_ports) {
-        int port = atoi(port_str);
-        int sock = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sock < 0) continue;
-        struct sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(port);
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        struct timeval tv{0, 80000};
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0)
-            add("scene_port", "Scene Port Open",
-                std::string("Scene/KernelSU manager port ") + port_str + " is open");
-        close(sock);
-    }
 }
 
 static void detectPty() {
@@ -1409,10 +1377,9 @@ static void detectVirtualArch() {
 }
 
 static void detectFakeEnvironment() {
-    char model[256]{}, manufacturer[256]{}, brand[256]{};
+    char model[256]{}, manufacturer[256]{};
     __system_property_get("ro.product.model", model);
     __system_property_get("ro.product.manufacturer", manufacturer);
-    __system_property_get("ro.product.brand", brand);
 
     const char* fake_models[] = {
         "google_sdk", "sdk_gphone", "Android SDK built",
@@ -1426,16 +1393,6 @@ static void detectFakeEnvironment() {
                 std::string("model=") + model + " manufacturer=" + manufacturer);
             return;
         }
-    }
-
-    char timezone[256]{};
-    __system_property_get("persist.sys.timezone", timezone);
-    if (strlen(timezone) == 0 || strcmp(timezone, "UTC") == 0) {
-        char country[256]{};
-        __system_property_get("ro.product.locale", country);
-        if (strlen(country) == 0)
-            add("fake_env_tz", "Suspicious Timezone/Locale",
-                "timezone=UTC and no product locale — likely emulator or wiped device");
     }
 }
 
@@ -1706,42 +1663,6 @@ static void detectMaliciousHook() {
     }
 }
 
-static void detectKernelsuNextVariants() {
-    
-    
-    const struct { int option; long arg2; const char* name; } probes[] = {
-        { 0xDEAD,  0,       "prctl(0xDEAD,0)"       },
-        { 0xDEAD,  0x1314,  "prctl(0xDEAD,0x1314)"  },
-        { 0xBEEF,  0,       "prctl(0xBEEF,0)"        },
-        { 0xCAFE,  0,       "prctl(0xCAFE,0)"        },
-        
-        { PR_SET_MM, 0xDEAD,   "prctl(PR_SET_MM,0xDEAD)"   },
-        { PR_SET_MM, 0x114514, "prctl(PR_SET_MM,0x114514)"  },
-    };
-    for (auto& p : probes) {
-        errno = 0;
-        prctl(p.option, p.arg2, 0, 0, 0);
-        if (errno != EINVAL && errno != EPERM && errno != ENOSYS) {
-            add("ksu_next_prctl", "KernelSU Next (prctl variant)",
-                std::string(p.name) + " errno=" + std::to_string(errno) + " (not EINVAL)");
-            return;
-        }
-    }
-
-    
-    const pid_t magic_pids[] = { 0x1314, 0xDEAD, 0xBEEF, 0x114514 };
-    for (auto& pid : magic_pids) {
-        errno = 0;
-        kill(pid, 0);
-        if (errno == 0) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), "kill(0x%x, 0) returned 0 — KSU Next hook", (unsigned)pid);
-            add("ksu_next_kill", "KernelSU Next (kill magic)", buf);
-            return;
-        }
-    }
-}
-
 static void detectKernelsuNextMaps() {
     std::ifstream maps("/proc/self/maps");
     if (!maps) return;
@@ -1813,9 +1734,9 @@ static void detectKernelsuUidAnomaly() {
     }
 
     
-    if (uid == 0 || euid == 0) {
+    if (euid == 0 && euid_real == 0) {
         add("uid_root_direct", "Running as Root",
-            "getuid()/geteuid() returned 0");
+            "geteuid() and /proc/self/status both report effective UID 0");
     }
 }
 
@@ -1889,52 +1810,6 @@ static void detectInotify() {
     }
 }
 
-static void detectSyscallTiming() {
-    const int SAMPLES = 50;
-    long long times_dead[SAMPLES], times_safe[SAMPLES];
-
-    struct timespec t1, t2;
-
-    
-    for (int i = 0; i < SAMPLES; i++) {
-        clock_gettime(CLOCK_MONOTONIC, &t1);
-        prctl(0xDEAD, 0, 0, 0, 0);
-        clock_gettime(CLOCK_MONOTONIC, &t2);
-        times_dead[i] = (t2.tv_sec - t1.tv_sec) * 1000000LL +
-                        (t2.tv_nsec - t1.tv_nsec) / 1000LL;
-    }
-
-    
-    for (int i = 0; i < SAMPLES; i++) {
-        clock_gettime(CLOCK_MONOTONIC, &t1);
-        prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
-        clock_gettime(CLOCK_MONOTONIC, &t2);
-        times_safe[i] = (t2.tv_sec - t1.tv_sec) * 1000000LL +
-                        (t2.tv_nsec - t1.tv_nsec) / 1000LL;
-    }
-
-    
-    auto median = [](long long* arr, int n) {
-        for (int i = 0; i < n - 1; i++)
-            for (int j = i + 1; j < n; j++)
-                if (arr[i] > arr[j]) { long long t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
-        return arr[n / 2];
-    };
-
-    long long med_dead = median(times_dead, SAMPLES);
-    long long med_safe = median(times_safe, SAMPLES);
-
-    
-    
-    if (med_dead > med_safe * 3 && med_dead > 5) {
-        char buf[120];
-        snprintf(buf, sizeof(buf),
-            "prctl(0xDEAD) median=%lldus vs prctl(safe) median=%lldus — %.1fx slower = hook",
-            med_dead, med_safe, (double)med_dead / (double)(med_safe + 1));
-        add("timing_hook", "Syscall Timing Hook Detected", buf);
-    }
-}
-
 static void detectKallsymsDeep() {
     std::ifstream f("/proc/kallsyms");
     if (!f) return;
@@ -1992,40 +1867,8 @@ static void detectUserCACerts() {
     if (cert_count > 0) {
         char buf[80];
         snprintf(buf, sizeof(buf),
-            "%d user-installed CA certificate(s) — SSL proxy tool likely installed", cert_count);
+            "%d user-installed CA certificate(s)", cert_count);
         add("user_ca_certs", "User CA Certificates Installed", buf);
-    }
-}
-
-static void detectProxyPorts() {
-    const struct { int port; const char* name; } proxy_ports[] = {
-        { 8080, "Burp Suite / mitmproxy" },
-        { 8081, "mitmproxy web UI" },
-        { 8888, "Charles Proxy / Fiddler" },
-        { 9999, "Proxyman" },
-        { 7777, "HTTPToolkit" },
-        { 1337, "SSL Kill Switch proxy" },
-        { 0, nullptr }
-    };
-    std::vector<std::string> found;
-    for (int i = 0; proxy_ports[i].name; i++) {
-        int sock = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sock < 0) continue;
-        struct sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(proxy_ports[i].port);
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        struct timeval tv{0, 80000};
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0)
-            found.push_back(std::string(proxy_ports[i].name)
-                + " (port " + std::to_string(proxy_ports[i].port) + ")");
-        close(sock);
-    }
-    if (!found.empty()) {
-        std::string d = "Proxy ports open:";
-        for (auto& f : found) d += " [" + f + "]";
-        add("proxy_ports", "SSL Proxy Port Detected", d);
     }
 }
 
@@ -2232,20 +2075,6 @@ static void detectKernelPatchModule() {
             return;
         }
     }
-    const struct { int opt; long arg2; const char* name; } kpatch_probes[] = {
-        { 0x114514, 0,          "prctl(0x114514,0)"            },
-        { 0,        0,          nullptr                         }
-    };
-    for (int i = 0; kpatch_probes[i].name; i++) {
-        errno = 0;
-        prctl(kpatch_probes[i].opt, kpatch_probes[i].arg2, 0, 0, 0);
-        if (errno != EINVAL && errno != EPERM && errno != ENOSYS) {
-            add("kpatch_prctl", "KernelPatch prctl Hook",
-                std::string(kpatch_probes[i].name) +
-                " errno=" + std::to_string(errno) + " — APatch/KPM kernel hook");
-            return;
-        }
-    }
 }
 
 static void detectFridaFds() {
@@ -2261,8 +2090,9 @@ static void detectFridaFds() {
         target[len] = '\0';
         std::string t = target;
         for (auto& c : t) c = tolower(c);
-        if (t.find("frida") != std::string::npos ||
-            t.find("gadget") != std::string::npos ||
+        if (t.find("frida-agent") != std::string::npos ||
+            t.find("frida-gadget") != std::string::npos ||
+            t.find("frida-server") != std::string::npos ||
             t.find("gum-js") != std::string::npos) {
             found.push_back(target);
         }
@@ -2301,20 +2131,12 @@ static void detectApatchExtra() {
             break;
         }
     }
-    int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (sock >= 0) {
-        const char* apatch_sock = "apatch_daemon";
-        struct sockaddr_un addr{};
-        addr.sun_family = AF_UNIX;
-        size_t nlen = strlen(apatch_sock);
-        memcpy(addr.sun_path + 1, apatch_sock, nlen);
-        socklen_t slen = offsetof(struct sockaddr_un, sun_path) + 1 + nlen;
-        struct timeval tv{0, 80000};
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        if (connect(sock, (struct sockaddr*)&addr, slen) == 0)
-            add("apatch_socket", "APatch Daemon Socket",
-                "Connected to APatch abstract socket @apatch_daemon");
-        close(sock);
+    if (fexists("/sys/module/apatch") || fexists("/dev/apatch_control")) {
+        add("apatch_node", "APatch Kernel Interface", "APatch module or control node exists");
+    }
+    if (connectToRootDaemon("apatch_daemon")) {
+        add("apatch_root_peer", "Privileged APatch Daemon",
+            "Kernel reports UID 0 for the peer on @apatch_daemon");
     }
 }
 
@@ -2562,10 +2384,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL
 ROOTDETECTOR_JNI_METHOD(JNIEnv* env, jobject) {
     return withNativeScan([&]() -> jobjectArray {
 
-        runNativeTask("kernelsu_prctl", "KernelSU prctl hooks", [] { detectKernelsu(); });
-        runNativeTask("kernelsu_kill", "KernelSU kill hook", [] { detectKernelsuKill(); });
-        runNativeTask("kernelsu_nodes", "KernelSU sysfs/proc nodes", [] { detectKernelsuJbd2(); });
-        runNativeTask("kernelsu_next_variants", "KernelSU Next variants", [] { detectKernelsuNextVariants(); });
+        runNativeTask("kernelsu_nodes", "KernelSU sysfs/proc nodes", [] { detectKernelSuNodes(); });
         runNativeTask("kernelsu_next_maps", "KernelSU Next memory maps", [] { detectKernelsuNextMaps(); });
         runNativeTask("kernelsu_kallsyms", "KernelSU kallsyms", [] { detectKernelsuKallsyms(); });
         runNativeTask("kernelsu_uid", "KernelSU UID anomaly", [] { detectKernelsuUidAnomaly(); });
@@ -2613,10 +2432,8 @@ ROOTDETECTOR_JNI_METHOD(JNIEnv* env, jobject) {
         runNativeTask("zygote_environment", "Zygote environment", [] { detectZygoteEnvironment(); });
         runNativeTask("malicious_hook", "Malicious native hooks", [] { detectMaliciousHook(); });
         runNativeTask("inotify", "Inotify anomalies", [] { detectInotify(); });
-        runNativeTask("syscall_timing", "Syscall timing", [] { detectSyscallTiming(); });
         runNativeTask("kallsyms_deep", "Kallsyms deep scan", [] { detectKallsymsDeep(); });
         runNativeTask("user_ca_certs", "User CA certificates", [] { detectUserCACerts(); });
-        runNativeTask("proxy_ports", "Proxy ports", [] { detectProxyPorts(); });
         runNativeTask("system_proxy", "System proxy", [] { detectSystemProxy(); });
         runNativeTask("susfs", "SUSFS", [] { detectSUSFS(); });
         runNativeTask("lspatch", "LSPatch", [] { detectLSPatch(); });

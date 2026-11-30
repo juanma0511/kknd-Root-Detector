@@ -3,6 +3,7 @@ package com.juanma0511.rootdetector.zygote;
 import android.app.Service;
 import android.content.Intent;
 import android.os.IBinder;
+import android.os.Build;
 import android.os.Process;
 
 public final class DirtySepolicyService extends Service {
@@ -21,6 +22,7 @@ public final class DirtySepolicyService extends Service {
 
     @Override
     public IBinder onBind(Intent intent) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null;
         return Process.isIsolated() ? binder : null;
     }
 }

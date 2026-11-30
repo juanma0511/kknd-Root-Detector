@@ -21,13 +21,13 @@
     <string name="ready_to_scan">جاهز للفحص</string>
     <string name="scanning">جارٍ الفحص...</string>
     <string name="root_detected">تم اكتشاف الروت</string>
-    <string name="suspicious">مشبوه</string>
-    <string name="device_clean">الجهاز سليم</string>
+    <string name="suspicious">مؤشرات تحتاج إلى مراجعة</string>
+    <string name="device_clean">لم يُعثر على مؤشرات روت</string>
     <string name="tap_to_run_analysis">اضغط أدناه لإجراء تحليل أمني كامل</string>
     <string name="running_checks">جارٍ تنفيذ %1$d%% من عمليات الفحص...</string>
     <string name="indicators_found">تم العثور على %1$d مؤشرات، منها %2$d عالية الخطورة</string>
-    <string name="low_risk_indicators_found">تم العثور على %1$d مؤشرات منخفضة الخطورة</string>
-    <string name="all_checks_passed">نجحت عمليات الفحص الـ%1$d كلها</string>
+    <string name="unconfirmed_indicators_found">%1$d نتائج. تعذّر تأكيد وجود الروت.</string>
+    <string name="all_checks_passed">لم تُبلّغ الفحوص الـ%1$d عن أي مؤشرات</string>
     <string name="start_scan">بدء الفحص</string>
     <string name="scan_again">فحص مرة أخرى</string>
     <string name="high">مرتفع</string>
@@ -72,6 +72,7 @@
     <string name="portuguese_translation_bio">أضاف ترجمات البرتغالية البرازيلية</string>
     <string name="artwork_compatibility_bio">أصلح الأصول الفنية للتوافق مع المنصة</string>
     <plurals name="modules_count">
+        <item quantity="zero">لا توجد إضافات</item>
         <item quantity="one">إضافة واحدة</item>
         <item quantity="two">إضافتان</item>
         <item quantity="few">%d إضافات</item>
@@ -186,7 +187,7 @@
     <string name="det_title_selinux_seqno">مدقّق الرقم التسلسلي لـ SELinux</string>
     <string name="det_title_install_source">مصدر تثبيت APK</string>
 
-    <string name="det_desc_su_binary">يفحص وجود ملف su في مسارات الروت المعروفة. تتطلب نتيجة HIGH صلاحية SUID أو التنفيذ أو وجوده في مسار الروت. أما النماذج الأصلية من الشركة المصنّعة فتُصنّف بدرجة منخفضة.</string>
+    <string name="det_desc_su_binary">يبحث عن ملفات su في المسارات المعروفة. قد يكون الملف موجودًا دون أن يمنح صلاحيات الروت.</string>
     <string name="det_desc_root_apps">Magisk وKernelSU وAPatch وSuperSU وLSPosed وأكثر من 50 حزمة معروفة</string>
     <string name="det_desc_dangerous_props">إصدارات قابلة للتصحيح، أو Verified Boot غير مقفول، أو adb root، أو خصائص روت دائمة</string>
     <string name="det_desc_tee_available">يفحص إمكانية حماية المفاتيح بواسطة TEE</string>
@@ -195,10 +196,20 @@
     <string name="det_desc_keystore_backing">يُظهر مستوى أمان Android Keystore</string>
     <string name="det_desc_strongbox_feature">يفحص ما إذا كان الجهاز يملك شريحة أمان StrongBox مخصّصة</string>
     <string name="det_desc_strongbox_key">يحاول إنشاء مفتاح محمي بواسطة عتاد StrongBox</string>
-    <string name="det_desc_verified_boot_key">يجب ألا تكون ro.boot.vbmeta.digest وro.boot.bootkey غير معروفتين أو مكوّنتين بالكامل من أصفار في سلسلة Verified Boot السليمة</string>
+    <string name="det_desc_verified_boot_key">يعرض مفتاح الإقلاع وقت التشغيل. تُعرض البيانات المفقودة كغير متاحة، وتُفحص الثقة باستخدام إثبات موقّع.</string>
     <string name="det_desc_bootloader_state">ro.boot.flash.locked - 1=مقفول (آمن)، 0=غير مقفول</string>
     <string name="det_desc_dm_verity">ro.boot.veritymode - يعني enforcing أن قسم النظام تم التحقق منه</string>
     <string name="det_desc_encryption">يجب أن تكون حالة ro.crypto.state \'encrypted\' في جميع الأجهزة الحديثة</string>
     <string name="det_desc_security_patch">Build.VERSION.SECURITY_PATCH - يُعد التصحيح الأقدم من 12 شهراً خطراً</string>
     <string name="det_desc_attestation">ينشئ مفتاحاً مع إثبات ويفحص ما إذا كانت السلسلة المُعادة تكشف عن إثبات TEE أو StrongBox</string>
+    <string name="scan_failed_title">توقف الفحص</string>
+    <string name="scan_failed_description">تعذر إكمال الفحص. حاول مرة أخرى للحصول على نتيجة كاملة.</string>
+    <string name="retry_scan">إعادة المحاولة</string>
+    <string name="incomplete_checks">بعض الفحوص غير متاحة</string>
+    <string name="hardware_result_summary">%1$d ناجح · %2$d تحذير · %3$d فاشل · %4$d غير معروف</string>
+    <string name="unavailable_checks">%1$d فحوص غير متاحة. راجع التفاصيل أدناه.</string>
+    <string name="scan_incomplete_detail">تعذّر إكمال بعض الفحوصات. حالة الجهاز غير حاسمة.</string>
+    <string name="category_integrity">سلامة النظام</string>
+    <string name="category_scanner">الفاحص</string>
+    <string name="aar_contribution_bio">أضاف واجهة مكتبة AAR قابلة لإعادة الاستخدام ونتائج فحص منظّمة</string>
 </resources>

@@ -8,7 +8,19 @@
 
     <string name="developer_role">Desenvolvedor &amp; Kernel Builder</string>
 
-    <string name="designer_role">Designer Júnior ~ Meow</string>
-
     <string name="built_with">Feito com ❤️ para todos! · Jetpack Compose</string>
+    <string name="scan_failed_title">Verificação interrompida</string>
+    <string name="scan_failed_description">Não foi possível concluir a verificação. Tente novamente para obter um resultado completo.</string>
+    <string name="retry_scan">Tentar novamente</string>
+    <string name="incomplete_checks">Algumas verificações indisponíveis</string>
+    <string name="hardware_result_summary">%1$d aprovadas · %2$d avisos · %3$d falhas · %4$d desconhecidas</string>
+    <string name="unavailable_checks">%1$d verificações indisponíveis. Confira os detalhes abaixo.</string>
+    <string name="suspicious">Indícios para revisar</string>
+    <string name="unconfirmed_indicators_found">%1$d indícios. Não foi possível confirmar o root.</string>
+    <string name="device_clean">Nenhum indício de root encontrado</string>
+    <string name="all_checks_passed">Nenhum indício nas %1$d verificações</string>
+    <string name="scan_incomplete_detail">Algumas verificações não puderam ser concluídas. O estado do dispositivo é inconclusivo.</string>
+    <string name="category_integrity">Integridade</string>
+    <string name="category_scanner">Verificador</string>
+    <string name="aar_contribution_bio">Adicionou uma API de biblioteca AAR reutilizável e resultados de verificação estruturados</string>
 </resources>

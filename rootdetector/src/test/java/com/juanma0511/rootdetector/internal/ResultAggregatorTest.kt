@@ -23,7 +23,7 @@ class ResultAggregatorTest {
     }
 
     @Test fun findingsRemainVisibleWithIncompleteCoverage() {
-        val checks = listOf(check(CheckStatus.UNSUPPORTED), check(CheckStatus.DETECTED))
+        val checks = listOf(check(CheckStatus.UNSUPPORTED), check(CheckStatus.DETECTED).copy(rootEvidence = setOf(RootEvidence.ROOT_PROCESS)))
         assertEquals(ScanStatus.ROOTED, ResultAggregator.build(checks, 0).status)
         assertEquals(1, ResultAggregator.build(checks, 0).summary.unsupportedChecks)
         assertEquals(ScanStatus.SUSPICIOUS, ResultAggregator.build(
