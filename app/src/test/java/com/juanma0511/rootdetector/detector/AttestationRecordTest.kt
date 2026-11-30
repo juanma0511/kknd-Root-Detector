@@ -4,6 +4,7 @@ import com.juanma0511.rootdetector.attestation.AttestationRecord
 import org.bouncycastle.asn1.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.math.BigInteger
 
 class AttestationRecordTest {
     @Test fun `extracts signed challenge and hardware root of trust`() {
@@ -29,8 +30,13 @@ class AttestationRecordTest {
         AttestationRecord.parse(extension(duplicate = true))
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun `oversized security levels cannot wrap into hardware values`() {
+        AttestationRecord.parse(extension(level = BigInteger.ONE.shiftLeft(32).add(BigInteger.ONE)))
+    }
+
     private fun extension(softwareBoot: Boolean = false, includeHash: Boolean = true,
-                          duplicate: Boolean = false): ByteArray {
+                          duplicate: Boolean = false, level: BigInteger = BigInteger.ONE): ByteArray {
         val boot = mutableListOf<ASN1Encodable>(
             DEROctetString(ByteArray(32) { 1 }), ASN1Boolean.TRUE, ASN1Enumerated(0)
         )
@@ -38,7 +44,7 @@ class AttestationRecordTest {
         val tag = DERTaggedObject(true, 704, DERSequence(boot.toTypedArray()))
         val tags = if (duplicate) arrayOf<ASN1Encodable>(tag, tag) else arrayOf(tag)
         val record = DERSequence(arrayOf<ASN1Encodable>(
-            ASN1Integer(300), ASN1Enumerated(1), ASN1Integer(300), ASN1Enumerated(1),
+            ASN1Integer(300), ASN1Enumerated(level), ASN1Integer(300), ASN1Enumerated(1),
             DEROctetString(byteArrayOf(1, 2, 3)), DEROctetString(byteArrayOf()),
             if (softwareBoot) DERSequence(tags) else DERSequence(),
             if (softwareBoot) DERSequence() else DERSequence(tags)

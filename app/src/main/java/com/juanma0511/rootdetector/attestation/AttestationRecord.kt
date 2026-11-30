@@ -50,17 +50,23 @@ internal data class AttestationRecord(
                 AttestedBoot(
                     ASN1OctetString.getInstance(fields.getObjectAt(0)).octets,
                     ASN1Boolean.getInstance(fields.getObjectAt(1)).isTrue,
-                    ASN1Enumerated.getInstance(fields.getObjectAt(2)).value.intValueExact(),
+                    fields.getObjectAt(2).enumValue(),
                     if (fields.size() == 4) ASN1OctetString.getInstance(fields.getObjectAt(3)).octets
                         .takeIf { it.isNotEmpty() } else null
                 )
             }
             return AttestationRecord(
-                ASN1Enumerated.getInstance(record.getObjectAt(1)).value.intValueExact(),
-                ASN1Enumerated.getInstance(record.getObjectAt(3)).value.intValueExact(),
+                record.getObjectAt(1).enumValue(),
+                record.getObjectAt(3).enumValue(),
                 ASN1OctetString.getInstance(record.getObjectAt(4)).octets,
                 boot
             )
         }
     }
+}
+
+private fun ASN1Encodable.enumValue(): Int {
+    val value = ASN1Enumerated.getInstance(this).value
+    require(value.signum() >= 0 && value.bitLength() <= 31) { "Attestation enum outside integer range" }
+    return value.toInt()
 }
