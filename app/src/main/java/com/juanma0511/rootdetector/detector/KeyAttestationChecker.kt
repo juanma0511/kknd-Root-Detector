@@ -1,5 +1,7 @@
 package com.juanma0511.rootdetector.detector
 
+import com.juanma0511.rootdetector.attestation.GoogleAttestationRoots
+import com.juanma0511.rootdetector.attestation.inspectBootConsistency
 import com.juanma0511.rootdetector.attestation.AttestationRecord
 import java.security.SecureRandom
 import android.content.Context
@@ -60,6 +62,8 @@ class KeyAttestationChecker(private val context: Context) {
         val algorithm: String
     )
 
+    private val googleRoots = GoogleAttestationRoots(context)
+
     private val teeAttempt by lazy { runAttestationAttempt(strongBox = false) }
     private val strongBoxAttempt by lazy {
         if (hasStrongBoxFeature()) runAttestationAttempt(strongBox = true)
@@ -105,6 +109,7 @@ class KeyAttestationChecker(private val context: Context) {
                 SecurityLevel.SOFTWARE -> CheckStatus.WARN
                 SecurityLevel.UNKNOWN -> CheckStatus.UNKNOWN
             }, "Reports the local Android Keystore security level", securityLevelLabel(level))
+            .copy(value = securityLevelLabel(level))
     }
 
     fun checkKeyAttestationChain(strongBox: Boolean): HwCheckItem {
@@ -126,7 +131,7 @@ class KeyAttestationChecker(private val context: Context) {
         val generated = attempt.generated
         if (generated == null) {
             val detail = buildFailureDetail(attempt.errors)
-            val status = if (strongBox && !hasStrongBoxFeature()) CheckStatus.UNKNOWN else CheckStatus.UNKNOWN
+            val status = CheckStatus.UNKNOWN
             return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, status,
                 "Could not complete the key attestation check", detail)
         }
@@ -150,6 +155,8 @@ class KeyAttestationChecker(private val context: Context) {
             !record.challenge.contentEquals(generated.challenge) -> CheckStatus.FAIL
             record.securityLevel !in 0..2 || record.keymasterLevel !in 0..2 -> CheckStatus.UNKNOWN
             record.securityLevel != expectedLevel || record.keymasterLevel != expectedLevel -> CheckStatus.WARN
+            strongBox && generated.securityLevel != SecurityLevel.STRONGBOX -> CheckStatus.WARN
+            !strongBox && generated.securityLevel !in setOf(SecurityLevel.TEE, SecurityLevel.STRONGBOX) -> CheckStatus.WARN
             identifyRoot(generated.certs.last()) !in setOf(RootStatus.GOOGLE, RootStatus.KNOX, RootStatus.OEM) -> CheckStatus.UNKNOWN
             else -> CheckStatus.PASS
         }
@@ -164,6 +171,40 @@ class KeyAttestationChecker(private val context: Context) {
         return det(id, "Key Attestation ($label)", HwGroup.KEYSTORE, status,
             "Generates an attested key and checks whether the returned chain exposes TEE or StrongBox attestation",
             detail)
+    }
+
+    private fun trustedRecord(generated: GeneratedAttestation?): AttestationRecord? {
+        val record = generated?.record ?: return null
+        if (!record.challenge.contentEquals(generated.challenge) ||
+            record.securityLevel !in 1..2 || record.keymasterLevel !in 1..2 ||
+            verifyChain(generated.certs) != null ||
+            identifyRoot(generated.certs.last()) !in setOf(RootStatus.GOOGLE, RootStatus.KNOX, RootStatus.OEM)) return null
+        return record
+    }
+
+    fun checkAttestedBoot(): HwCheckItem {
+        val boot = trustedRecord(teeAttempt.generated)?.boot
+        val status = when (boot?.state) {
+            0 -> if (boot.locked) CheckStatus.PASS else CheckStatus.WARN
+            1, 2 -> CheckStatus.WARN
+            3 -> CheckStatus.FAIL
+            else -> CheckStatus.UNKNOWN
+        }
+        return det("attest_boot_state", "Attested Boot State", HwGroup.BOOT, status,
+            "Boot state signed by a recognized hardware attestation authority",
+            boot?.let { "State=${it.state} (0=verified, 1=self-signed, 2=unverified, 3=failed), locked=${it.locked}" }
+                ?: "Signed boot data is unavailable or the attestation authority is unrecognized")
+    }
+
+    fun checkBootConsistency(runtimeDigest: String): HwCheckItem {
+        val generated = teeAttempt.generated
+        val record = generated?.record
+        if (trustedRecord(generated) == null) return det("attest_boot_consistency", "Attested Boot Consistency", HwGroup.BOOT,
+            CheckStatus.UNKNOWN, "Compares signed boot data with runtime properties",
+            "A valid hardware attestation under a recognized root is required")
+        val consistency = inspectBootConsistency(record?.boot, runtimeDigest)
+        return det("attest_boot_consistency", "Attested Boot Consistency", HwGroup.BOOT,
+            consistency.status, "Compares signed boot data with runtime properties", consistency.detail)
     }
 
     fun checkRootCertTrust(): HwCheckItem {
@@ -361,7 +402,7 @@ class KeyAttestationChecker(private val context: Context) {
 
     private fun identifyRoot(root: X509Certificate): RootStatus {
         val encoded = root.publicKey.encoded
-        if (encoded.contentEquals(googleRootKey)) return RootStatus.GOOGLE
+        if (googleRoots.contains(root) || encoded.contentEquals(googleRootKey)) return RootStatus.GOOGLE
         if (encoded.contentEquals(aospEcRootKey) || encoded.contentEquals(aospRsaRootKey)) return RootStatus.AOSP
         if (knoxKeys.any { encoded.contentEquals(it) }) return RootStatus.KNOX
         if (loadOemKeys().any { encoded.contentEquals(it.encoded) }) return RootStatus.OEM

@@ -81,7 +81,9 @@ class HwSecurityDetector(private val context: Context) {
             },
             { attestation.checkKeyAttestationChain(strongBox = false) },
             { attestation.checkKeyAttestationChain(strongBox = true) },
-            { attestation.checkRootCertTrust() }
+            { attestation.checkRootCertTrust() },
+            { attestation.checkAttestedBoot() },
+            { attestation.checkBootConsistency(prop("ro.boot.vbmeta.digest")) }
         )
         return buildList {
             checks.forEachIndexed { index, check ->

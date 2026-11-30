@@ -1,0 +1,13 @@
+Duck-Detector-Refactoring
+https://github.com/eltavine/Duck-Detector-Refactoring
+Revision bd3ca84ec5d5560bb2ad46505c8a347bb6f0004b
+
+Copyright 2026 Duck Apps Contributor
+Eltavine <me@eltavine.com> and Duck Detector contributors.
+Licensed under Apache License 2.0, included in Apache-2.0.txt.
+
+BootConsistency.kt adapts BootConsistencyProbe.kt, retaining verified/self-signed
+boot gating, hex normalization, all-zero detection and signed/runtime digest
+comparison. Missing or unreadable metadata is reported as unavailable in kknd.
+GoogleAttestationRoots.kt adapts GoogleAttestationRootStore.kt's pinned public-key
+matching. google_attestation_roots.json is copied from capability/attestation/data.

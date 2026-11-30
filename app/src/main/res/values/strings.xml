@@ -189,7 +189,7 @@
     <string name="det_desc_keystore_backing">Reports the Android Keystore security level</string>
     <string name="det_desc_strongbox_feature">Checks if the device has a dedicated StrongBox security chip</string>
     <string name="det_desc_strongbox_key">Attempts to generate a key backed by StrongBox hardware</string>
-    <string name="det_desc_verified_boot_key">ro.boot.vbmeta.digest and ro.boot.bootkey should not be unknown or all-zero on a healthy verified boot chain</string>
+    <string name="det_desc_verified_boot_key">Reports the runtime boot-key property. Missing metadata is unavailable; trust is checked against signed attestation.</string>
     <string name="det_desc_bootloader_state">ro.boot.flash.locked - 1=locked (secure), 0=unlocked</string>
     <string name="det_desc_dm_verity">ro.boot.veritymode - enforcing means system partition is verified</string>
     <string name="det_desc_encryption">ro.crypto.state should be \'encrypted\' on all modern devices</string>

@@ -132,6 +132,15 @@ base64 -w0 keystore.jks
 
 ## Credits
 
+Hardware security integrates selected Apache-2.0 components adapted from
+[VisionR1/KeyAttestation](https://github.com/VisionR1/KeyAttestation) (AOSP and
+vvb2060 contributors) and [Duck Detector](https://github.com/eltavine/Duck-Detector-Refactoring)
+(Eltavine and Duck Apps contributors). These provide signed ASN.1 attestation
+parsing, boot digest consistency checks and Google root public-key pins. Exact
+upstream revisions, retained copyrights and licenses ship in
+`app/src/main/assets/licenses/`. Unsupported attestation formats and unrecognized
+roots remain unavailable. Revocation is not checked online.
+
 Native detection ideas inspired by:
 
 - [Native Detector](https://github.com/reveny/Android-Native-Root-Detector)
