@@ -132,6 +132,20 @@ base64 -w0 keystore.jks
 
 ## Credits
 
+Project contributions: [Juan Ma](https://github.com/juanma0511),
+[OukaroMF](https://github.com/OukaroMF) (artwork),
+[salihefee](https://github.com/salihefee) (descriptions),
+[WaggBR](https://github.com/WaggBR) (Portuguese translation), and
+[originalFactor](https://github.com/originalFactor) (artwork compatibility).
+[yasinowo](https://github.com/yasinowo) contributed the reusable AAR API in
+[PR #18](https://github.com/juanma0511/kknd_Root_Detector/pull/18).
+
+The interface uses Google's Material Design 3 and Google Sans by The Google Sans
+Project Authors. The font source and SIL Open Font License are included in
+`app/src/main/assets/licenses/`. Development guidance came from
+[hamen/material-3-skill](https://github.com/hamen/material-3-skill); the installed
+skill files are kept local.
+
 Hardware security integrates selected Apache-2.0 components adapted from
 [VisionR1/KeyAttestation](https://github.com/VisionR1/KeyAttestation) (AOSP and
 vvb2060 contributors) and [Duck Detector](https://github.com/eltavine/Duck-Detector-Refactoring)
@@ -143,7 +157,7 @@ roots remain unavailable. Revocation is not checked online.
 
 Native detection ideas inspired by:
 
-- [Native Detector](https://github.com/reveny/Android-Native-Root-Detector)
+- [Native Detector](https://github.com/reveny/Android-Native-Root-Detector) by reveny and contributors
 - [Duck Detector](https://github.com/eltavine/Duck-Detector-Refactoring)
 
 ---
