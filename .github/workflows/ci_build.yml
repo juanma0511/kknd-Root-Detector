@@ -41,3 +41,10 @@ jobs:
           name: debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+      - name: Upload Release AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootdetector-release-aar
+          path: rootdetector/build/outputs/aar/rootdetector-release.aar
+          if-no-files-found: error
+
