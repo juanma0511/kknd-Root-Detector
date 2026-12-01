@@ -27,8 +27,13 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
-      - name: Test, lint and build Debug APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+      - name: Test library and build AAR and demo
+        run: ./gradlew :rootdetector:testDebugUnitTest :app:testDebugUnitTest :rootdetector:lintDebug :app:lintDebug :rootdetector:assembleRelease :app:assembleDebug
+
+      - name: Test native scan state and concurrent isolation
+        run: |
+          c++ -std=c++17 -Wall -Wextra -pthread rootdetector/src/test/cpp/NativeScanStateTest.cpp -o "$RUNNER_TEMP/native-scan-state-test"
+          "$RUNNER_TEMP/native-scan-state-test"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

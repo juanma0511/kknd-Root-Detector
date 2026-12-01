@@ -208,4 +208,8 @@
     <string name="incomplete_checks">بعض الفحوص غير متاحة</string>
     <string name="hardware_result_summary">%1$d ناجح · %2$d تحذير · %3$d فاشل · %4$d غير معروف</string>
     <string name="unavailable_checks">%1$d فحوص غير متاحة. راجع التفاصيل أدناه.</string>
+    <string name="scan_incomplete_detail">تعذّر إكمال بعض الفحوصات. حالة الجهاز غير حاسمة.</string>
+    <string name="category_integrity">سلامة النظام</string>
+    <string name="category_scanner">الفاحص</string>
+    <string name="aar_contribution_bio">أضاف واجهة مكتبة AAR قابلة لإعادة الاستخدام ونتائج فحص منظّمة</string>
 </resources>

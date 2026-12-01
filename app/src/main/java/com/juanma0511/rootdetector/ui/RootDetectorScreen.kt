@@ -73,15 +73,15 @@ fun RootDetectorScreen(viewModel: MainViewModel) {
         }
 
         if (scanResult != null) {
-            val filteredItems = scanResult.items.filter { item ->
+            val filteredItems = scanResult.checks.filter { item ->
                 selectedSeverity == null || item.severity == selectedSeverity
             }
             val grouped = filteredItems.sortedWith(
-                compareByDescending<DetectionItem> { it.detected }
+                compareByDescending<CheckResult> { it.detected }
                     .thenBy { it.severity.ordinal }
             )
             items(grouped, key = { it.id }) { item ->
-                DetectionItemCard(item)
+                CheckResultCard(item)
             }
         }
     }
@@ -96,7 +96,7 @@ fun StatusHeroCard(
     onScanClick: () -> Unit
 ) {
     val incomplete = scanResult != null &&
-        (scanResult.unavailableCount > 0 || scanResult.items.isEmpty())
+        (scanResult.unavailableCount > 0 || scanResult.checks.isEmpty())
     ScanHeroCard(
         title = stringResource(when {
             running -> R.string.scanning
@@ -111,7 +111,8 @@ fun StatusHeroCard(
             scanResult?.isRooted == true -> stringResource(R.string.indicators_found, scanResult.detectedCount, scanResult.highRiskCount)
             scanResult?.isSuspicious == true -> stringResource(R.string.unconfirmed_indicators_found, scanResult.detectedCount)
             scanResult != null && scanResult.unavailableCount > 0 -> stringResource(R.string.unavailable_checks, scanResult.unavailableCount)
-            scanResult != null -> stringResource(R.string.all_checks_passed, scanResult.items.size)
+            incomplete -> stringResource(R.string.scan_incomplete_detail)
+            scanResult != null -> stringResource(R.string.all_checks_passed, scanResult.checks.size)
             else -> stringResource(R.string.tap_to_run_analysis)
         },
         icon = when {
@@ -183,7 +184,7 @@ fun SummaryChip(
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun DetectionItemCard(item: DetectionItem) {
+fun CheckResultCard(item: CheckResult) {
     var expanded by rememberSaveable(item) { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
     val foundLabel = stringResource(R.string.found)
@@ -314,7 +315,7 @@ fun DetectionItemCard(item: DetectionItem) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            item.detail,
+                            item.detail.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurface,
                             fontFamily = FontFamily.Monospace
@@ -328,37 +329,41 @@ fun DetectionItemCard(item: DetectionItem) {
     }
 }
 
-private fun categoryIcon(category: DetectionCategory): ImageVector = when (category) {
-    DetectionCategory.SU_BINARIES   -> Icons.Outlined.Terminal
-    DetectionCategory.ROOT_APPS     -> Icons.Outlined.Apps
-    DetectionCategory.SYSTEM_PROPS  -> Icons.Outlined.Settings
-    DetectionCategory.MOUNT_POINTS  -> Icons.Outlined.FolderOpen
-    DetectionCategory.BUILD_TAGS    -> Icons.Outlined.Label
-    DetectionCategory.BUSYBOX       -> Icons.Outlined.Code
-    DetectionCategory.WRITABLE_PATHS -> Icons.Outlined.Lock
-    DetectionCategory.MAGISK        -> Icons.Outlined.Security
-    DetectionCategory.FRIDA         -> Icons.Outlined.BugReport
-    DetectionCategory.EMULATOR      -> Icons.Outlined.PhoneAndroid
-    DetectionCategory.CUSTOM_ROM    -> Icons.Outlined.Smartphone
+private fun categoryIcon(category: CheckCategory): ImageVector = when (category) {
+    CheckCategory.SU_BINARIES   -> Icons.Outlined.Terminal
+    CheckCategory.ROOT_APPS     -> Icons.Outlined.Apps
+    CheckCategory.SYSTEM_PROPS  -> Icons.Outlined.Settings
+    CheckCategory.MOUNT_POINTS  -> Icons.Outlined.FolderOpen
+    CheckCategory.BUILD_TAGS    -> Icons.Outlined.Label
+    CheckCategory.BUSYBOX       -> Icons.Outlined.Code
+    CheckCategory.WRITABLE_PATHS -> Icons.Outlined.Lock
+    CheckCategory.MAGISK        -> Icons.Outlined.Security
+    CheckCategory.FRIDA         -> Icons.Outlined.BugReport
+    CheckCategory.EMULATOR      -> Icons.Outlined.PhoneAndroid
+    CheckCategory.CUSTOM_ROM    -> Icons.Outlined.Smartphone
+    CheckCategory.INTEGRITY     -> Icons.Outlined.VerifiedUser
+    CheckCategory.SCANNER       -> Icons.Outlined.Search
 }
 
 @Composable
-private fun categoryLabel(category: DetectionCategory): String = stringResource(when (category) {
-    DetectionCategory.SU_BINARIES -> R.string.category_su
-    DetectionCategory.ROOT_APPS -> R.string.category_apps
-    DetectionCategory.SYSTEM_PROPS -> R.string.category_props
-    DetectionCategory.MOUNT_POINTS -> R.string.category_mounts
-    DetectionCategory.BUILD_TAGS -> R.string.category_build
-    DetectionCategory.BUSYBOX -> R.string.category_binaries
-    DetectionCategory.WRITABLE_PATHS -> R.string.category_paths
-    DetectionCategory.MAGISK -> R.string.category_runtime
-    DetectionCategory.FRIDA -> R.string.category_frida
-    DetectionCategory.EMULATOR -> R.string.category_emulator
-    DetectionCategory.CUSTOM_ROM -> R.string.category_rom
+private fun categoryLabel(category: CheckCategory): String = stringResource(when (category) {
+    CheckCategory.SU_BINARIES -> R.string.category_su
+    CheckCategory.ROOT_APPS -> R.string.category_apps
+    CheckCategory.SYSTEM_PROPS -> R.string.category_props
+    CheckCategory.MOUNT_POINTS -> R.string.category_mounts
+    CheckCategory.BUILD_TAGS -> R.string.category_build
+    CheckCategory.BUSYBOX -> R.string.category_binaries
+    CheckCategory.WRITABLE_PATHS -> R.string.category_paths
+    CheckCategory.MAGISK -> R.string.category_runtime
+    CheckCategory.FRIDA -> R.string.category_frida
+    CheckCategory.EMULATOR -> R.string.category_emulator
+    CheckCategory.CUSTOM_ROM -> R.string.category_rom
+    CheckCategory.INTEGRITY -> R.string.category_integrity
+    CheckCategory.SCANNER -> R.string.category_scanner
 })
 
 private fun buildDetectionCopyText(
-    item: DetectionItem,
+    item: CheckResult,
     title: String,
     description: String,
     foundLabel: String,

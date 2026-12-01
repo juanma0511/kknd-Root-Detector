@@ -80,10 +80,10 @@ fun HwSecurityScreen(viewModel: MainViewModel) {
                 val groupItems = scanResult.items
                     .filter { it.group == group }
                     .sortedBy { when (it.status) {
-                        CheckStatus.FAIL -> 0
-                        CheckStatus.WARN -> 1
-                        CheckStatus.UNKNOWN -> 2
-                        CheckStatus.PASS -> 3
+                        HwCheckStatus.FAIL -> 0
+                        HwCheckStatus.WARN -> 1
+                        HwCheckStatus.UNKNOWN -> 2
+                        HwCheckStatus.PASS -> 3
                     } }
                 items(groupItems, key = { it.id }) { item -> HwCheckCard(item) }
             }
@@ -163,10 +163,10 @@ fun HwCheckCard(item: HwCheckItem) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     
     val statusColor = when (item.status) {
-        CheckStatus.PASS    -> passColor()
-        CheckStatus.WARN    -> warningColor()
-        CheckStatus.FAIL    -> hardDetectionColor()
-        CheckStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
+        HwCheckStatus.PASS    -> passColor()
+        HwCheckStatus.WARN    -> warningColor()
+        HwCheckStatus.FAIL    -> hardDetectionColor()
+        HwCheckStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
     }
 
     Card(
@@ -203,10 +203,10 @@ fun HwCheckCard(item: HwCheckItem) {
                 Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = if (isDark) 0.24f else 0.15f)) {
                     Text(
                         when (item.status) {
-                            CheckStatus.PASS    -> stringResource(R.string.pass)
-                            CheckStatus.WARN    -> stringResource(R.string.status_warn)
-                            CheckStatus.FAIL    -> stringResource(R.string.status_fail)
-                            CheckStatus.UNKNOWN -> stringResource(R.string.status_info)
+                            HwCheckStatus.PASS    -> stringResource(R.string.pass)
+                            HwCheckStatus.WARN    -> stringResource(R.string.status_warn)
+                            HwCheckStatus.FAIL    -> stringResource(R.string.status_fail)
+                            HwCheckStatus.UNKNOWN -> stringResource(R.string.status_info)
                         },
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,

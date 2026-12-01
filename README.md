@@ -48,8 +48,8 @@ Or grab the latest CI artifact from **Actions**.
 
 - Android Studio Hedgehog or later
 - Android SDK (API 36)
-- NDK 28.0.12433566
-- JDK 17 (use `JAVA_HOME` if your system defaults to a newer JDK)
+- NDK 27
+- JDK 17
 - CMake 3.22.1
 
 ### Steps
@@ -63,6 +63,134 @@ cd Kknd_Root_Detector
 The debug APK will be at:
 
     app/build/outputs/apk/debug/*.apk
+
+### Build the reusable AAR
+
+The detection core is also available as the headless `:rootdetector` Android library module.
+It contains the Kotlin checks, native C++ checks, AIDL/app-zygote integration, and the
+consumer ProGuard rules required by the JNI entry points.
+
+Build the normal release AAR:
+
+```bash
+./gradlew :rootdetector:assembleRelease
+```
+
+The AAR will be generated at:
+
+    rootdetector/build/outputs/aar/rootdetector-release.aar
+
+#### Optional custom package build
+
+By default, the library keeps its original package and behavior:
+
+    com.juanma0511.rootdetector
+
+For applications that want a build-specific package name, the library can be relocated at
+build time with a single Gradle property:
+
+```bash
+./gradlew :rootdetector:assembleRelease \
+  -ProotDetectorPackage=com.example.security
+```
+
+The custom build relocates the Android/Kotlin/Java package, AIDL package, manifest components,
+and JNI bindings together so the generated AAR remains functional.
+
+For example, the public API becomes:
+
+```kotlin
+import com.example.security.RootDetector
+import com.example.security.ScanCallback
+import com.example.security.ScanProgressListener
+```
+
+The App Zygote and isolated service entries are also generated under the custom package.
+If `-ProotDetectorPackage` is not provided, the normal build remains unchanged and uses the
+original package.
+
+Legacy native probes without explicit completion reporting return `SKIPPED`
+when they produce no finding. Such scans are `INCOMPLETE`, including when any
+check is `UNSUPPORTED`; they cannot establish a clean device. Findings remain
+visible alongside incomplete coverage. Native probes can return `NOT_DETECTED`
+only after explicitly confirming successful execution.
+
+When consuming the AAR directly rather than using the Gradle project dependency,
+add its runtime dependency to the host application:
+
+```kotlin
+implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+```
+
+### Library API
+
+The public entry point is `RootDetector.scan(...)`. No Activity, Fragment, Compose UI,
+initialization call, or retained last-result state is required. Scans execute off the main
+thread; progress and completion callbacks are delivered on the main thread.
+
+```kotlin
+RootDetector.scan(
+    context,
+    ScanProgressListener { progress ->
+        // Optional progress: 0..100
+    },
+    ScanCallback { result ->
+        if (result.isRooted) {
+            // Confirmed privileged execution or matching framework evidence was detected.
+        }
+
+        // Full structured result remains available when more detail is needed.
+        val status = result.status
+        val checks = result.checks
+        val summary = result.summary
+    }
+)
+```
+
+Each `CheckResult` exposes a stable `id`, category, severity, status, detail, and evidence.
+`CheckStatus` distinguishes `DETECTED`, `NOT_DETECTED`, `ERROR`, `SKIPPED`, and
+`UNSUPPORTED`, so a check that could not run is not silently treated as a clean result.
+The aggregate `ScanStatus` is one of `CLEAN`, `SUSPICIOUS`, `ROOTED`, or `INCOMPLETE`.
+`ROOTED` requires verified root process/daemon privileges or matching framework
+runtime and policy evidence. Severity alone never establishes root.
+
+The API is Kotlin-first but Java-friendly: `scan(...)` is exposed as a static method and the
+callbacks are SAM interfaces.
+
+Hardware checks are a separate operation on the same public facade. They return `HwScanResult` without changing the root scan verdict:
+
+```kotlin
+RootDetector.scanHardware(
+    context,
+    ScanProgressListener { progress -> /* 0..100 */ },
+    HwScanCallback { result ->
+        val items = result.items
+        val failures = result.failCount
+    }
+)
+```
+
+The root app calls `RootDetector.scan(...)` and `RootDetector.scanHardware(...)` separately. Both
+APIs are provided by this AAR; the hardware checks are not folded into the root verdict.
+
+#### Integration notes
+
+- The AAR merges its required manifest entries, including `QUERY_ALL_PACKAGES`, the isolated
+  App Zygote service, and `zygotePreloadName`, into the consuming application's manifest.
+  Applications distributed through Google Play should review the policy requirements for
+  `QUERY_ALL_PACKAGES` before publishing.
+- An application that already defines its own `zygotePreloadName` must resolve that
+  manifest-level conflict explicitly.
+- Custom package builds created with `-ProotDetectorPackage=...` relocate the library package,
+  AIDL declarations, manifest components, and JNI bindings together. The consuming application
+  must import the API from that custom package.
+- Native binaries currently target `arm64-v8a` and `armeabi-v7a`, matching the existing app's
+  supported ABIs. On an unsupported ABI, the native layer reports an explicit error rather than
+  silently treating the device as clean.
+- JVM/Android and native scan tasks return structured statuses. Each executed native detector
+  contributes one `CheckResult` (`DETECTED`, `NOT_DETECTED`, `ERROR`, `SKIPPED`, or `UNSUPPORTED`); when a native task
+  detects one or more lower-level signals, their stable IDs and descriptions are preserved in
+  that check's `evidence` map. A native library/JNI failure is reported as `native_engine=ERROR`.
 
 For a signed release build see the **Release workflow** section below.
 
@@ -152,7 +280,7 @@ vvb2060 contributors) and [Duck Detector](https://github.com/eltavine/Duck-Detec
 (Eltavine and Duck Apps contributors). These provide signed ASN.1 attestation
 parsing, boot digest consistency checks and Google root public-key pins. Exact
 upstream revisions, retained copyrights and licenses ship in
-`app/src/main/assets/licenses/`. Unsupported attestation formats and unrecognized
+`rootdetector/src/main/assets/licenses/`. Unsupported attestation formats and unrecognized
 roots remain unavailable. Revocation is not checked online.
 
 Native detection ideas inspired by:

@@ -44,6 +44,14 @@ private val CONTRIBUTORS = listOf(
         profileUrl = "https://github.com/juanma0511"
     ),
     Contributor(
+        login = "yasinowo",
+        displayName = "yasinowo",
+        roleRes = R.string.contributor,
+        bioRes = R.string.aar_contribution_bio,
+        avatarUrl = "https://github.com/yasinowo.png",
+        profileUrl = "https://github.com/yasinowo"
+    ),
+    Contributor(
         login = "OukaroMF",
         displayName = "OukaroMF",
         roleRes = R.string.artist,

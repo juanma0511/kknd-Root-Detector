@@ -1,4 +1,5 @@
 <resources>
+    <string name="scan_incomplete_detail">Some checks could not complete. Device status is inconclusive.</string>
     <string name="app_name">kknd Detector</string>
     <string name="appearance">Appearance</string>
     <string name="about">About</string>
@@ -208,4 +209,7 @@
     <string name="incomplete_checks">Some checks unavailable</string>
     <string name="hardware_result_summary">%1$d passed · %2$d warnings · %3$d failed · %4$d unknown</string>
     <string name="unavailable_checks">%1$d checks unavailable. Review the details below.</string>
+    <string name="category_integrity">Integrity</string>
+    <string name="category_scanner">Scanner</string>
+    <string name="aar_contribution_bio">Added reusable AAR library API and structured scan results</string>
 </resources>

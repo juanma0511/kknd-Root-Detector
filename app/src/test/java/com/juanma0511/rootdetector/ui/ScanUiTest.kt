@@ -38,13 +38,13 @@ class ScanUiTest {
     }
 
     @Test fun `a high severity heuristic shows review instead of root detected`() {
-        val item = DetectionItem(
+        val item = CheckResult(
             "dangerous_props", "Bootloader unlocked", "Verified Boot state",
-            DetectionCategory.SYSTEM_PROPS, Severity.HIGH, detected = true
+            CheckCategory.SYSTEM_PROPS, Severity.HIGH, status = CheckStatus.DETECTED
         )
         compose.setContent {
             RootDetectorTheme(ThemeMode.LIGHT) {
-                StatusHeroCard(false, false, 100, ScanResult(listOf(item), 100)) {}
+                StatusHeroCard(false, false, 100, ScanResult(ScanStatus.SUSPICIOUS, listOf(item), ScanSummary(1, 1, 1, 0, 0, 0, 0), 100)) {}
             }
         }
         compose.onNodeWithText("Indicators to review").assertIsDisplayed()
@@ -53,7 +53,7 @@ class ScanUiTest {
 
     @Test fun `unavailable hardware never displays all checks passed`() {
         val result = HwScanResult(listOf(HwCheckItem(
-            "tee", "TEE", "Probe", HwGroup.KEYSTORE, CheckStatus.UNKNOWN, "Unavailable"
+            "tee", "TEE", "Probe", HwGroup.KEYSTORE, HwCheckStatus.UNKNOWN, "Unavailable"
         )), 100)
         var clicks = 0
         compose.setContent {
@@ -66,6 +66,18 @@ class ScanUiTest {
         compose.onNodeWithText("Scan Again").performClick()
         assertEquals(1, clicks)
         screenshot("hardware-dark")
+    }
+
+    @Test fun `empty root results stay inconclusive`() {
+        val result = ScanResult(ScanStatus.INCOMPLETE, emptyList(), ScanSummary(0, 0, 0, 0, 0, 0, 0), 0)
+        compose.setContent {
+            RootDetectorTheme(ThemeMode.LIGHT) {
+                StatusHeroCard(false, false, 100, result) {}
+            }
+        }
+        compose.onNodeWithText("Some checks unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Some checks could not complete. Device status is inconclusive.").assertIsDisplayed()
+        compose.onNodeWithText("No indicators reported by 0 checks").assertDoesNotExist()
     }
 
     @Test fun `failure provides retry and no success message`() {

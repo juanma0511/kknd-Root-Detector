@@ -19,4 +19,8 @@
     <string name="unconfirmed_indicators_found">%1$d indícios. Não foi possível confirmar o root.</string>
     <string name="device_clean">Nenhum indício de root encontrado</string>
     <string name="all_checks_passed">Nenhum indício nas %1$d verificações</string>
+    <string name="scan_incomplete_detail">Algumas verificações não puderam ser concluídas. O estado do dispositivo é inconclusivo.</string>
+    <string name="category_integrity">Integridade</string>
+    <string name="category_scanner">Verificador</string>
+    <string name="aar_contribution_bio">Adicionou uma API de biblioteca AAR reutilizável e resultados de verificação estruturados</string>
 </resources>
