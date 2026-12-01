@@ -239,6 +239,15 @@ or revocation checks. The UI identifies the actual revocation-data source and it
 publication date when available; bundled and cached snapshots are not presented
 as a successful online refresh.
 
+Live device scans also read Widevine's reported security level and System ID.
+Reported L1 with a positive decimal System ID longer than five significant digits
+produces a provisioning **warning**, based on
+[community provisioning reports](https://www.reddit.com/r/Magisk/comments/1fm1frk/help_netflix_not_working_even_with_widevine_l1/).
+This is a heuristic, not a universal certificate-validity rule or root evidence.
+Shorter IDs are informational; they do not prove factory provisioning is valid.
+Missing properties remain unavailable. The DRM probe does not open a session,
+provision the device or request a license, and is not attached to imported chains.
+
 As in KeyAttestation, on-device inspection is diagnostic. Export a chain and
 inspect it on another device when the generating system itself is not trusted.
 

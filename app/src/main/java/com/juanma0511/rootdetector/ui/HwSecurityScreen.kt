@@ -78,6 +78,9 @@ fun HwSecurityScreen(viewModel: MainViewModel) {
                     }
                 }
             }
+            result?.items?.firstOrNull { it.id == "widevine_system_id" }?.let { check ->
+                item { WidevineCard(check) }
+            }
             if (report != null) {
                 item { RevocationCard(report) }
                 item { AttestationRecordCard(report) }
@@ -98,11 +101,27 @@ fun HwSecurityScreen(viewModel: MainViewModel) {
                     AttestationCertificateCard(certificate, index, report.certificates.size)
                 }
             } else if (result != null) {
-                result.items.forEach { check -> item { TextSection(check.name, check.detail ?: check.value, initiallyExpanded = true) } }
+                result.items.filterNot { it.id == "widevine_system_id" }.forEach { check -> item { TextSection(check.name, check.detail ?: check.value, initiallyExpanded = true) } }
             }
             item { Spacer(Modifier.height(8.dp)) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun WidevineCard(check: HwCheckItem) {
+    val warning = check.status == HwCheckStatus.WARN
+    val colors = MaterialTheme.colorScheme
+    AttestationSection(check.name, check.value, initiallyExpanded = true, badge = {
+        Surface(shape = MaterialTheme.shapes.small,
+            color = if (warning) colors.tertiaryContainer else colors.surfaceContainerHigh,
+            contentColor = if (warning) colors.onTertiaryContainer else colors.onSurfaceVariant) {
+            Text(stringResource(if (warning) R.string.status_warn else R.string.status_info),
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+        }
+    }) {
+        Text(check.detail.orEmpty(), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
