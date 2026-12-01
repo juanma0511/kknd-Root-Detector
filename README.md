@@ -300,7 +300,16 @@ base64 -w0 keystore.jks
 
 ## Project Preview
 
-<img src="art/rootdetection.jpg" width="350">
+<p align="center">
+  <img src="art/ui/root-scan-phone-light.png" alt="Material 3 root scan on a phone in light mode" width="300">
+  <img src="art/ui/key-attestation-phone-light.png" alt="Key attestation view with options and certificate import and export" width="300">
+</p>
+
+<p align="center">Phone root scan and key attestation views.</p>
+
+<p align="center">
+  <img src="art/ui/root-scan-tablet-dark.png" alt="Material 3 tablet layout in dark mode with centered navigation rail" width="800">
+</p>
 
 ---
 
