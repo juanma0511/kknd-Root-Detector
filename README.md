@@ -17,7 +17,7 @@ Kknd Root Detector is an Android application that performs deep, multi-layer det
 | Property tampering | Resetprop scan across all partition prop files; `__system_property_serial` drift; PIF/TrickyStore spoof configs |
 | SELinux | `attr/current` write probe (root contexts in policy); DirtySepolicy `selinux_check_access` rule checks |
 | Zygisk / LSPosed | Module presence, memory maps, JNI hook traces |
-| Hardware security | Keystore attestation, TEE status, boot state |
+| Hardware security | KeyAttestation certificate verification, signed boot data and full authorization lists |
 
 ### Kotlin — 68 checks
 
@@ -120,7 +120,13 @@ add its runtime dependency to the host application:
 
 ```kotlin
 implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+implementation("com.google.guava:guava:33.4.0-android")
+implementation("co.nstant.in:cbor:0.9")
+coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 ```
+
+Enable `isCoreLibraryDesugaringEnabled = true` in the host Android module's
+`compileOptions` and use Java/Kotlin target 17 when consuming the AAR directly.
 
 ### Library API
 
@@ -195,6 +201,46 @@ APIs are provided by this AAR; the hardware checks are not folded into the root 
 For a signed release build see the **Release workflow** section below.
 
 ---
+
+## Key attestation
+
+The hardware screen uses KeyAttestation's ASN.1, EAT/CBOR and Samsung Knox parsers,
+certificate-chain verification, Google/Google RKP/Knox/OEM/AOSP issuer recognition,
+and bundled, cached or online revocation data. It displays every certificate's
+subject, issuer, serial, signature/key algorithms, dates, fingerprint, validation
+status and complete certificate text, plus the attestation challenge, signed root
+of trust and full software/hardware authorization lists. Provisioning extensions
+are displayed when present in the returned chain.
+
+App-only options include EC or RSA, TEE or supported StrongBox hardware, persistent
+app attestation keys and device-property attestation on supported Android 12+
+devices. Keys are generated with the same standard parameters as KeyAttestation;
+reset only removes kknd's selected aliases. Temporary leaf keys are removed after
+the chain has been collected. Root/Shizuku, privileged device identifiers and
+remote-provisioning requests are not included.
+
+```kotlin
+HardwareSecurity.scan(
+    context,
+    AttestationOptions(algorithm = AttestationAlgorithm.EC, strongBox = false),
+    ScanProgressListener { progress -> },
+    HwScanCallback { result ->
+        val report = result.attestation
+        // The root-detector verdict remains a separate result.
+    }
+)
+```
+
+Certificate files can be imported as PEM, DER, PKCS#7 or PkiPath (up to 4 MiB).
+Export writes a PKCS#7 chain without private keys. Imported challenges are shown
+as unverified for freshness; a generated chain is checked against its request.
+Recognized issuer names do not substitute for pinned public keys, valid signatures
+or revocation checks. The UI identifies the actual revocation-data source and its
+publication date when available; bundled and cached snapshots are not presented
+as a successful online refresh.
+
+As in KeyAttestation, on-device inspection is diagnostic. Export a chain and
+inspect it on another device when the generating system itself is not trusted.
 
 ## Development checks
 
@@ -274,14 +320,12 @@ Project Authors. The font source and SIL Open Font License are included in
 [hamen/material-3-skill](https://github.com/hamen/material-3-skill); the installed
 skill files are kept local.
 
-Hardware security integrates selected Apache-2.0 components adapted from
-[VisionR1/KeyAttestation](https://github.com/VisionR1/KeyAttestation) (AOSP and
-vvb2060 contributors) and [Duck Detector](https://github.com/eltavine/Duck-Detector-Refactoring)
-(Eltavine and Duck Apps contributors). These provide signed ASN.1 attestation
-parsing, boot digest consistency checks and Google root public-key pins. Exact
-upstream revisions, retained copyrights and licenses ship in
-`rootdetector/src/main/assets/licenses/`. Unsupported attestation formats and unrecognized
-roots remain unavailable. Revocation is not checked online.
+Hardware attestation vendors the Apache-2.0 parsing and certificate-verification
+engine from [VisionR1/KeyAttestation](https://github.com/VisionR1/KeyAttestation),
+revision `b7bf95444482ef1750a4595b05a02c4d319c68aa`. Credits: VisionR1, vvb2060,
+The Android Open Source Project and KeyAttestation contributors. Original
+copyright headers are retained; the source inventory, integration changes and
+license are included in `rootdetector/src/main/assets/licenses/`.
 
 Native detection ideas inspired by:
 

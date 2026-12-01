@@ -135,18 +135,23 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlin {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_11)
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
 
     buildFeatures {
         aidl = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     lint {
@@ -169,5 +174,10 @@ tasks.named("preBuild").configure {
 
 dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    implementation("com.google.guava:guava:33.4.0-android")
+    implementation("co.nstant.in:cbor:0.9")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.80")
 }

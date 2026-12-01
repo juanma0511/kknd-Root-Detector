@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.juanma0511.rootdetector.R
 import com.juanma0511.rootdetector.model.CheckResult
-import com.juanma0511.rootdetector.model.HwCheckItem
 
 private val detectorTitleResources = mapOf(
     "su_binary" to R.string.det_title_su_binary,
@@ -141,12 +140,4 @@ fun localizedDetectorTitle(item: CheckResult): String =
 
 @Composable
 fun localizedDetectorDescription(item: CheckResult): String =
-    detectorDescriptionResources[item.id]?.let { stringResource(it) } ?: item.description
-
-@Composable
-fun localizedHardwareTitle(item: HwCheckItem): String =
-    detectorTitleResources[item.id]?.let { stringResource(it) } ?: item.name
-
-@Composable
-fun localizedHardwareDescription(item: HwCheckItem): String =
     detectorDescriptionResources[item.id]?.let { stringResource(it) } ?: item.description

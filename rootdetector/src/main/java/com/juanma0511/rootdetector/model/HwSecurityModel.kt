@@ -23,7 +23,8 @@ enum class HwGroup {
 data class HwScanResult(
     val items: List<HwCheckItem>,
     val scanDurationMs: Long,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val attestation: AttestationReport? = null
 ) {
     val failCount: Int get() = items.count { it.status == HwCheckStatus.FAIL }
     val warnCount: Int get() = items.count { it.status == HwCheckStatus.WARN }

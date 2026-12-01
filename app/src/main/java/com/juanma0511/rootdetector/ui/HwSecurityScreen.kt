@@ -1,277 +1,298 @@
 package com.juanma0511.rootdetector.ui
 
-import androidx.compose.animation.*
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
-import com.juanma0511.rootdetector.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.juanma0511.rootdetector.MainViewModel
+import com.juanma0511.rootdetector.R
 import com.juanma0511.rootdetector.model.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun HwSecurityScreen(viewModel: MainViewModel) {
     val state by viewModel.hwScanState.collectAsStateWithLifecycle()
-    val scanResult = state.result
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        
-        item {
-            HwHeroCard(
-                running = state.running,
-                error = state.error,
-                scanProgress = state.progress,
-                scanResult = scanResult,
-                onScanClick = { viewModel.startHwScan() }
-            )
+    val options by viewModel.attestationOptions.collectAsStateWithLifecycle()
+    val result = state.result
+    val report = result?.attestation
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::loadHwCertificates)
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pkcs7-mime")) { uri ->
+        val bytes = report?.certificateBundle
+        if (uri != null && bytes != null) scope.launch {
+            val saved = runCatching {
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri) ?: error("Cannot open destination")
+                    stream.use { it.write(bytes) }
+                }
+            }.isSuccess
+            snackbar.showSnackbar(context.getString(if (saved) R.string.ka_saved else R.string.ka_save_failed))
         }
-        if (scanResult != null) {
-            
-            item { HwSummaryRow(scanResult) }
-
-            val groups = HwGroup.values().filter { g ->
-                scanResult.items.any { it.group == g }
-            }
-
-            groups.forEach { group ->
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = groupIcon(group),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            groupLabel(group),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            Modifier.widthIn(max = 960.dp).fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { HwHeroCard(state.running, state.error, state.progress, result) { viewModel.startHwScan() } }
+            item { AttestationOptionsCard(options, !state.running, viewModel::updateAttestationOptions) { viewModel.startHwScan(resetKeys = true) } }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { import.launch(arrayOf("*/*")) }, enabled = !state.running, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.ka_import))
+                    }
+                    OutlinedButton(onClick = { export.launch("key-attestation.p7b") }, enabled = !state.running && report != null, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.ka_export))
                     }
                 }
-                val groupItems = scanResult.items
-                    .filter { it.group == group }
-                    .sortedBy { when (it.status) {
-                        HwCheckStatus.FAIL -> 0
-                        HwCheckStatus.WARN -> 1
-                        HwCheckStatus.UNKNOWN -> 2
-                        HwCheckStatus.PASS -> 3
-                    } }
-                items(groupItems, key = { it.id }) { item -> HwCheckCard(item) }
             }
-
+            if (report != null) {
+                item { RevocationCard(report) }
+                item { AttestationRecordCard(report) }
+                report.boot?.let { boot ->
+                    item { AttestationSection(stringResource(R.string.ka_boot), boot.state, initiallyExpanded = true) {
+                        DetailRow(stringResource(R.string.ka_lock), stringResource(if (boot.locked) R.string.ka_locked else R.string.ka_unlocked))
+                        DetailRow(stringResource(R.string.ka_boot_state), boot.state)
+                        if (boot.suspiciousKey) Text(stringResource(R.string.ka_suspicious_key), color = MaterialTheme.colorScheme.error)
+                        DetailRow(stringResource(R.string.ka_boot_key), boot.key)
+                        boot.hash?.let { DetailRow(stringResource(R.string.ka_boot_hash), it) }
+                    } }
+                }
+                item { TextSection(stringResource(R.string.ka_hardware), report.hardwareEnforced) }
+                item { TextSection(stringResource(R.string.ka_software), report.softwareEnforced) }
+                report.fullAttestation?.let { item { TextSection(stringResource(R.string.ka_full_record), it) } }
+                item { Text(stringResource(R.string.ka_certificates), style = MaterialTheme.typography.titleLarge) }
+                itemsIndexed(report.certificates) { index, certificate ->
+                    AttestationCertificateCard(certificate, index, report.certificates.size)
+                }
+            } else if (result != null) {
+                result.items.forEach { check -> item { TextSection(check.name, check.detail ?: check.value, initiallyExpanded = true) } }
+            }
             item { Spacer(Modifier.height(8.dp)) }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-fun HwHeroCard(
-    running: Boolean,
-    error: Boolean,
-    scanProgress: Int,
-    scanResult: HwScanResult?,
-    onScanClick: () -> Unit
-) {
+fun HwHeroCard(running: Boolean, error: Boolean, scanProgress: Int, scanResult: HwScanResult?, onScanClick: () -> Unit) {
+    val report = scanResult?.attestation
     ScanHeroCard(
         title = when {
             running -> stringResource(R.string.analyzing)
-            scanResult == null -> stringResource(R.string.hardware_security)
-            scanResult.failCount > 0 -> stringResource(R.string.critical_findings, scanResult.failCount)
-            scanResult.warnCount > 0 -> stringResource(R.string.warnings_count, scanResult.warnCount)
-            !scanResult.overallOk -> stringResource(R.string.incomplete_checks)
-            else -> stringResource(R.string.all_checks_passed_title)
+            report != null -> authorityLabel(report.authority)
+            scanResult == null -> stringResource(R.string.ka_title)
+            else -> stringResource(R.string.incomplete_checks)
         },
         description = when {
             running -> stringResource(R.string.complete, scanProgress)
-            scanResult != null -> stringResource(
-                R.string.hardware_result_summary, scanResult.passCount, scanResult.warnCount,
-                scanResult.failCount, scanResult.unknownCount
-            )
-            else -> stringResource(R.string.hardware_checks_overview)
+            report != null -> stringResource(if (report.trusted) R.string.ka_chain_valid else R.string.ka_chain_untrusted)
+            scanResult != null -> stringResource(R.string.hardware_result_summary, scanResult.passCount, scanResult.warnCount, scanResult.failCount, scanResult.unknownCount)
+            else -> stringResource(R.string.ka_intro)
         },
         icon = when {
             error -> Icons.Outlined.ErrorOutline
-            running -> Icons.Outlined.Memory
-            scanResult == null -> Icons.Outlined.Hardware
-            scanResult.overallOk -> Icons.Outlined.VerifiedUser
-            else -> Icons.Outlined.Info
+            report?.trusted == true -> Icons.Outlined.VerifiedUser
+            report != null -> Icons.Outlined.Info
+            else -> Icons.Outlined.Key
         },
         tone = when {
-            error || (scanResult?.failCount ?: 0) > 0 -> ScanTone.ERROR
-            scanResult != null && !scanResult.overallOk -> ScanTone.WARNING
-            scanResult != null -> ScanTone.COMPLETE
+            error || report?.authority == AttestationAuthority.FAILED || report?.challengeMatches == false -> ScanTone.ERROR
+            report?.trusted == true -> ScanTone.COMPLETE
+            scanResult != null -> ScanTone.WARNING
             else -> ScanTone.PRIMARY
         },
-        running = running,
-        progress = scanProgress,
-        hasResult = scanResult != null,
-        error = error,
-        actionLabel = stringResource(R.string.analyze_hardware_security),
-        onScanClick = onScanClick
+        running = running, progress = scanProgress, hasResult = scanResult != null, error = error,
+        actionLabel = stringResource(R.string.analyze_hardware_security), onScanClick = onScanClick
     )
 }
 
 @Composable
-fun HwSummaryRow(result: HwScanResult) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            stringResource(R.string.failed_summary, result.failCount),
-            stringResource(R.string.warn_summary, result.warnCount),
-            stringResource(R.string.pass_summary, result.passCount)
-        ).forEach { label ->
-            Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(label, Modifier.padding(12.dp), style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
-@Composable
-fun HwCheckCard(item: HwCheckItem) {
-    var expanded by rememberSaveable(item) { mutableStateOf(false) }
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    
-    val statusColor = when (item.status) {
-        HwCheckStatus.PASS    -> passColor()
-        HwCheckStatus.WARN    -> warningColor()
-        HwCheckStatus.FAIL    -> hardDetectionColor()
-        HwCheckStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(0.dp),
-        onClick = { if (item.detail != null || item.expected != null) expanded = !expanded }
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = if (isDark) 0.85f else 0.65f))
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(localizedHardwareTitle(item), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        item.value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColor,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = if (isDark) 0.24f else 0.15f)) {
-                    Text(
-                        when (item.status) {
-                            HwCheckStatus.PASS    -> stringResource(R.string.pass)
-                            HwCheckStatus.WARN    -> stringResource(R.string.status_warn)
-                            HwCheckStatus.FAIL    -> stringResource(R.string.status_fail)
-                            HwCheckStatus.UNKNOWN -> stringResource(R.string.status_info)
-                        },
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = statusColor
-                    )
-                }
-                if (item.detail != null || item.expected != null) {
-                    Icon(
-                        if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        localizedHardwareDescription(item),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    item.expected?.let {
-                        Spacer(Modifier.height(4.dp))
-                        Row {
-                            Text(stringResource(R.string.expected_label), style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(it, style = MaterialTheme.typography.labelSmall,
-                                color = passColor(), fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                    item.detail?.let {
-                        Spacer(Modifier.height(4.dp))
-                        Surface(shape = RoundedCornerShape(8.dp), color = statusColor.copy(alpha = if (isDark) 0.18f else 0.1f)) {
-                            Text(
-                                it,
-                                modifier = Modifier.padding(8.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = statusColor,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun groupLabel(group: HwGroup) = stringResource(when (group) {
-    HwGroup.KEYSTORE     -> R.string.group_keystore
-    HwGroup.BOOT         -> R.string.group_verified_boot
-    HwGroup.VBMETA       -> R.string.group_vbmeta
-    HwGroup.SYSTEM_PROPS -> R.string.group_system_properties
+private fun authorityLabel(authority: AttestationAuthority) = stringResource(when (authority) {
+    AttestationAuthority.GOOGLE -> R.string.ka_google
+    AttestationAuthority.GOOGLE_RKP -> R.string.ka_google_rkp
+    AttestationAuthority.KNOX -> R.string.ka_knox
+    AttestationAuthority.OEM -> R.string.ka_oem
+    AttestationAuthority.AOSP -> R.string.ka_aosp
+    AttestationAuthority.FAILED -> R.string.ka_invalid
+    else -> R.string.ka_unknown
 })
 
-
-private fun groupIcon(group: HwGroup): androidx.compose.ui.graphics.vector.ImageVector = when (group) {
-    HwGroup.KEYSTORE     -> Icons.Outlined.Key
-    HwGroup.BOOT         -> Icons.Outlined.VerifiedUser
-    HwGroup.VBMETA       -> Icons.Outlined.Security
-    HwGroup.SYSTEM_PROPS -> Icons.Outlined.Settings
+@Composable
+private fun AttestationOptionsCard(options: AttestationOptions, enabled: Boolean,
+                                   onChange: (AttestationOptions) -> Unit, onReset: () -> Unit) {
+    val pm = LocalContext.current.packageManager
+    val strongBox = Build.VERSION.SDK_INT >= 28 && pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+    val attestKey = Build.VERSION.SDK_INT >= 31 && pm.hasSystemFeature(PackageManager.FEATURE_KEYSTORE_APP_ATTEST_KEY)
+    AttestationSection(stringResource(R.string.ka_options), "${options.algorithm} · ${if (options.strongBox) "StrongBox" else "TEE"}") {
+        Text(stringResource(R.string.ka_algorithm), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AttestationAlgorithm.entries.forEach { algorithm ->
+                FilterChip(options.algorithm == algorithm, onClick = { onChange(options.copy(algorithm = algorithm)) },
+                    enabled = enabled, label = { Text(algorithm.name) })
+            }
+        }
+        Text(stringResource(R.string.ka_backend), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!options.strongBox, onClick = { onChange(options.copy(strongBox = false)) }, enabled = enabled, label = { Text("TEE") })
+            FilterChip(options.strongBox, onClick = { onChange(options.copy(strongBox = true)) }, enabled = enabled && strongBox, label = { Text("StrongBox") })
+        }
+        OptionSwitch(stringResource(R.string.ka_app_key), stringResource(R.string.ka_app_key_help), options.useAttestationKey, enabled && attestKey) { onChange(options.copy(useAttestationKey = it)) }
+        OptionSwitch(stringResource(R.string.ka_props), stringResource(R.string.ka_props_help), options.includeDeviceProperties, enabled && Build.VERSION.SDK_INT >= 31) { onChange(options.copy(includeDeviceProperties = it)) }
+        OptionSwitch(stringResource(R.string.ka_online), stringResource(R.string.ka_online_help), options.refreshRevocation, enabled) { onChange(options.copy(refreshRevocation = it)) }
+        TextButton(onClick = onReset, enabled = enabled) { Text(stringResource(R.string.ka_reset)) }
+    }
 }
+
+@Composable
+private fun OptionSwitch(title: String, description: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(description) },
+        trailingContent = { Switch(checked, onChange, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
+}
+
+@Composable
+private fun RevocationCard(report: AttestationReport) {
+    val source = stringResource(when (report.revocationSource) {
+        "BUNDLED" -> R.string.ka_bundled
+        "CACHE" -> R.string.ka_cached
+        else -> R.string.ka_network
+    })
+    AttestationSection(stringResource(R.string.ka_revocation), source) {
+        Text(source, style = MaterialTheme.typography.bodyMedium)
+        report.revocationPublishedAt?.let { DetailRow(stringResource(R.string.ka_published), date(it)) }
+    }
+}
+
+@Composable
+private fun AttestationRecordCard(report: AttestationReport) {
+    AttestationSection(stringResource(R.string.ka_record), report.securityLevel ?: stringResource(R.string.ka_no_extension), initiallyExpanded = true) {
+        report.format?.let { DetailRow(stringResource(R.string.ka_format), it) }
+        report.attestationVersion?.let { DetailRow(stringResource(R.string.ka_version), it) }
+        report.securityLevel?.let { DetailRow(stringResource(R.string.ka_security), it) }
+        report.keymasterVersion?.let { DetailRow(stringResource(R.string.ka_keymaster), it) }
+        report.keymasterSecurityLevel?.let { DetailRow(stringResource(R.string.ka_keymaster_security), it) }
+        report.challenge?.let { DetailRow(stringResource(R.string.ka_challenge), it) }
+        Text(stringResource(when (report.challengeMatches) {
+            true -> R.string.ka_challenge_ok
+            false -> R.string.ka_challenge_bad
+            null -> R.string.ka_imported
+        }), style = MaterialTheme.typography.bodySmall)
+        report.uniqueId?.let { DetailRow(stringResource(R.string.ka_unique), it) }
+    }
+}
+
+@Composable
+fun AttestationCertificateCard(certificate: AttestationCertificate, index: Int, count: Int) {
+    val role = stringResource(when (index) { 0 -> R.string.ka_root_cert; count - 1 -> R.string.ka_leaf_cert; else -> R.string.ka_intermediate })
+    AttestationSection(role, certificate.subject, badge = { CertificateStatusChip(certificate.status) }) {
+        DetailRow(stringResource(R.string.ka_subject), certificate.subject)
+        DetailRow(stringResource(R.string.ka_issuer), certificate.issuer)
+        DetailRow(stringResource(R.string.ka_serial), certificate.serialNumber)
+        DetailRow(stringResource(R.string.ka_valid_from), date(certificate.notBefore))
+        DetailRow(stringResource(R.string.ka_valid_until), date(certificate.notAfter))
+        DetailRow(stringResource(R.string.ka_sig_algorithm), certificate.signatureAlgorithm)
+        DetailRow(stringResource(R.string.ka_public_algorithm), certificate.publicKeyAlgorithm)
+        DetailRow(stringResource(R.string.ka_fingerprint), certificate.sha256Fingerprint)
+        certificate.validationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        certificate.provisioningDetails?.let { DetailRow(stringResource(R.string.ka_provisioning), it) }
+        TextSection(stringResource(R.string.ka_raw_cert), certificate.details)
+        certificate.attestationDetails?.let { TextSection(stringResource(R.string.ka_full_record), it) }
+    }
+}
+
+@Composable
+private fun CertificateStatusChip(status: AttestationCertificateStatus) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (status) {
+        AttestationCertificateStatus.VALID -> colors.primaryContainer to colors.onPrimaryContainer
+        AttestationCertificateStatus.INVALID_SIGNATURE, AttestationCertificateStatus.REVOKED -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
+    }
+    Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.small) {
+        Text(stringResource(when (status) {
+            AttestationCertificateStatus.VALID -> R.string.ka_valid
+            AttestationCertificateStatus.EXPIRED -> R.string.ka_expired
+            AttestationCertificateStatus.REVOKED -> R.string.ka_revoked
+            AttestationCertificateStatus.INVALID_SIGNATURE -> R.string.ka_bad_signature
+            else -> R.string.ka_unchecked
+        }), Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SelectionContainer { Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace) }
+    }
+}
+
+@Composable
+private fun TextSection(title: String, text: String?, initiallyExpanded: Boolean = false) {
+    val body = text?.takeIf(String::isNotBlank) ?: stringResource(R.string.ka_empty)
+    val clipboard = LocalClipboardManager.current
+    AttestationSection(title, initiallyExpanded = initiallyExpanded) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { clipboard.setText(AnnotatedString(body)) }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.ka_copy)) }
+        }
+        SelectionContainer { Text(body, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+    }
+}
+
+@Composable
+private fun AttestationSection(title: String, subtitle: String? = null, initiallyExpanded: Boolean = false,
+                               badge: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.fillMaxWidth()) {
+            Surface(onClick = { expanded = !expanded }, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                    badge?.invoke()
+                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                }
+            }
+            AnimatedVisibility(expanded) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            }
+        }
+    }
+}
+
+private fun date(time: Long): String = DateFormat.getDateTimeInstance().format(Date(time))

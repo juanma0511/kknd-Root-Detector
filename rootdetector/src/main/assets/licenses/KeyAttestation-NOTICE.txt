@@ -2,8 +2,20 @@ VisionR1/KeyAttestation
 https://github.com/VisionR1/KeyAttestation
 Revision b7bf95444482ef1750a4595b05a02c4d319c68aa
 
-AttestationRecord.kt adapts field decoding from Asn1Attestation.java and
-RootOfTrust.java to Kotlin and kknd's result model.
 Copyright (C) 2016, 2020 The Android Open Source Project.
-Credits to VisionR1, vvb2060 and the KeyAttestation contributors.
-Licensed under Apache License 2.0, included in Apache-2.0.txt.
+Credits: VisionR1, vvb2060 and all KeyAttestation contributors.
+Apache License 2.0, included in Apache-2.0.txt.
+
+Vendored source: app/src/main/java/io/github/vvb2060/keyattestation/attestation/*,
+repository/{BaseData,AttestationData,KeyboxData}.java, lang/AttestationException.kt,
+error-message resources and res/raw/status.json.
+
+Local integration changes: package relocation to
+com.juanma0511.rootdetector.keyattestation; host Context supplied through a small
+AppApplication bridge; resource names prefixed with ka_; parseCertificateChain
+made public for the adapter. KeyAttestationEngine uses AndroidKeyStore's standard
+app-only generation parameters, scoped aliases and a request-challenge check.
+The MD3 interface and immutable result adapter are implemented by kknd.
+
+The former reduced Kotlin parser and Duck Detector hardware/property checks have
+been removed. No Shizuku/root, privileged identifiers or RKP requests are used.
